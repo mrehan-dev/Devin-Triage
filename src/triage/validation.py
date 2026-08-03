@@ -33,7 +33,19 @@ def schema_errors(result: dict[str, Any], schema: dict[str, Any] | None = None) 
     ]
 
 
-def policy_errors(result: dict[str, Any], *, expected_fingerprint: str | None = None) -> list[str]:
+PHASE_ANALYSIS = "analysis"
+PHASE_ACT = "act"
+
+_OPENED = {"fix_pr_opened", "suppression_pr_opened"}
+_AUTHORIZED_ACTION = {"suppression_pr": "suppression_pr_opened", "fix_pr": "fix_pr_opened"}
+
+
+def policy_errors(
+    result: dict[str, Any],
+    *,
+    expected_fingerprint: str | None = None,
+    phase: str = PHASE_ANALYSIS,
+) -> list[str]:
     errors: list[str] = []
 
     if expected_fingerprint and result.get("finding_fingerprint") != expected_fingerprint:
@@ -63,17 +75,39 @@ def policy_errors(result: dict[str, Any], *, expected_fingerprint: str | None = 
     if result.get("verdict") == "needs_human_review":
         if not result.get("unresolved_questions"):
             errors.append("needs_human_review requires at least one unresolved_question")
-        if result.get("action_taken") != "comment_only":
-            errors.append("needs_human_review must not open a PR")
+        if result.get("proposed_action") != "no_code_change":
+            errors.append("needs_human_review must propose no_code_change")
+
+    proposed = result.get("proposed_action")
+    if proposed == "suppression_pr" and not (result.get("suppression_comment") or "").strip():
+        errors.append("suppression_pr requires the suppression_comment it would add")
 
     action = result.get("action_taken")
-    if action in {"fix_pr_opened", "suppression_pr_opened"} and not result.get("pr_branch"):
+    if action in _OPENED and not result.get("pr_branch"):
         errors.append(f"{action} requires pr_branch")
-    if action == "suppression_pr_opened" and not (result.get("suppression_comment") or "").strip():
-        errors.append("suppression_pr_opened requires suppression_comment")
+
+    # The phase contract. Analysis sessions decide; only an authorised follow-up
+    # turn acts. Without this, "the harness routes" is a claim the code cannot back.
+    if phase == PHASE_ANALYSIS and action != "none":
+        errors.append(
+            f"the analysis phase must not act: expected action_taken 'none', got {action!r}"
+        )
+    if phase == PHASE_ACT:
+        expected = _AUTHORIZED_ACTION.get(str(proposed))
+        if expected is None:
+            errors.append(f"nothing to authorise for proposed_action {proposed!r}")
+        elif action != expected:
+            errors.append(f"authorised {expected} but the session reported action_taken {action!r}")
 
     return errors
 
 
-def validate(result: dict[str, Any], *, expected_fingerprint: str | None = None) -> list[str]:
-    return schema_errors(result) + policy_errors(result, expected_fingerprint=expected_fingerprint)
+def validate(
+    result: dict[str, Any],
+    *,
+    expected_fingerprint: str | None = None,
+    phase: str = PHASE_ANALYSIS,
+) -> list[str]:
+    return schema_errors(result) + policy_errors(
+        result, expected_fingerprint=expected_fingerprint, phase=phase
+    )

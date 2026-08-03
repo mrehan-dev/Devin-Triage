@@ -122,6 +122,12 @@ CREATE TABLE IF NOT EXISTS triage_runs (
     invariant                 TEXT,
     reasoning                 TEXT,
     what_would_change_my_mind TEXT,
+    -- What the analysis session recommended, kept separate from what it was
+    -- allowed to do. When routing declines, proposed_action is the record of
+    -- the judgement that was not acted on.
+    proposed_action           TEXT CHECK (proposed_action IN
+                                ('suppression_pr', 'fix_pr', 'no_code_change')),
+    proposed_change           TEXT,
     action_taken              TEXT CHECK (action_taken IN
                                 ('none', 'fix_pr_opened', 'suppression_pr_opened', 'comment_only')),
     suppression_comment       TEXT,
@@ -133,6 +139,15 @@ CREATE TABLE IF NOT EXISTS triage_runs (
     routed_action             TEXT CHECK (routed_action IN
                                 ('auto_pr', 'comment_only', 'escalate_human', 'discard')),
     routing_rule              TEXT,
+
+    -- Two-phase execution: 'analysis' until routing authorises the change, then
+    -- 'act' for the follow-up turn in the same session.
+    phase                     TEXT CHECK (phase IN ('analysis', 'act')),
+    act_instructed_at         INTEGER,
+
+    -- A pull request exists that routing did not authorise. Should always be 0;
+    -- if it is not, the gate is being bypassed and the dashboard says so.
+    unauthorized_artifact     INTEGER NOT NULL DEFAULT 0,
 
     comment_posted_at         INTEGER,
 

@@ -63,6 +63,11 @@ def render(conn: sqlite3.Connection, config: Config) -> str:
         f"of which unstable: **{trust['unstable_verdicts']}**",
         f"- Self-report mismatches (claimed a PR the API does not show): "
         f"**{trust['self_report_mismatches']}**",
+        f"- Unauthorised pull requests (a PR exists on a run routing did not authorise): "
+        f"**{trust['unauthorized_prs']}** — this is the number that says whether the "
+        f"confidence gate is real; anything above zero means it was bypassed",
+        f"- Proposals the policy declined to act on: **{trust['proposals_declined']}** "
+        f"(analysis posted to the issue, no PR opened)",
         "",
         f"> {trust['caveat']}",
         "",

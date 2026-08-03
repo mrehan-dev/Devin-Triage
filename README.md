@@ -84,9 +84,12 @@ bandit -f json                                GitHub webhook: issues.labeled
    ├─ dedupe against SQLite                      │  + max_acu_limit + tags
    ├─ seeded stratified sample                   ▼
    └─ one GitHub issue per finding             poll to terminal state
-        └─ then apply `devin-triage` ──────►     │
+        └─ then apply `devin-triage` ──────►     │  PHASE 1: analysis only, opens nothing
                                                  ├─ validate structured output (schema + policy)
                                                  ├─ route: verdict × confidence → action
+                                                 │      │
+                                                 │      └─ authorised? message the same session:
+                                                 │         PHASE 2: apply the proposal, open the PR
                                                  ├─ comment + verdict label on the issue
                                                  └─ record PR from the session API
                                                         │
@@ -105,6 +108,24 @@ action. High-confidence false positive → suppression PR. *Medium*-confidence f
 positive → comment only, no PR. Low confidence anything → human. Devin never picks its
 own blast radius, and tightening the policy is a one-line diff, not a prompt rewrite.
 
+**Which is why triage runs in two phases.** A gate applied after the session has already
+opened the PR is commentary, not policy: the artifact is there either way, and the only
+remaining choice is whether to admit it. So phase one is analysis — the session
+investigates, returns a verdict and a `proposed_action` (including the exact suppression
+line it would add), and creates no branch and no PR. `routing.route` then decides. Only
+if it authorises does phase two send a message to that same session telling it to carry
+the proposal out. Judgement, including what the patch says, stays with the agent; the
+decision to let that judgement touch the repository is the harness's, and it is taken
+before anything exists to undo.
+
+The cost is one extra message on the runs that act. What it buys is that
+`min_confidence_for_pr` is a real knob — the thing a VP is actually being asked to trust.
+
+**And the gate is audited in both directions.** A PR the model claims but the API does
+not show is a `self_report_mismatch`. A PR that *exists* on a run routing did not
+authorise is an `unauthorized_pr` — the reverse check, and the one that catches the gate
+quietly being bypassed. Both are on the dashboard; the second should always read zero.
+
 **A false positive produces a PR, not a comment.** The output is a one-line
 `# nosec B704 - <invariant>` plus the invariant that makes it true. That is what stops
 the finding re-firing next scan — a comment on an issue changes nothing about the next
@@ -122,7 +143,9 @@ not show, that is counted as a `self_report_mismatch` and surfaced on the dashbo
 JSON Schema *and* against policy: the fingerprint must match the one dispatched, at least
 one piece of evidence must point outside the flagged line (a verdict supported only by the
 line the scanner already showed you has traced nothing), `needs_human_review` must carry
-open questions, PR actions must carry a branch. A failure is stored raw, marked
+open questions, PR actions must carry a branch, and an analysis-phase result must report
+`action_taken: none` — a session that acted before being authorised fails validation
+rather than being quietly accepted. A failure is stored raw, marked
 `structured_valid = 0`, and routed to a human.
 
 **The sample is random, not curated.** `sampling.py` takes a seeded stratified sample
@@ -230,7 +253,8 @@ to `reports/report.md`). Four questions, in the order a VP of Engineering asks t
 ![dashboard](docs/dashboard.png)
 
 **Can I trust it?** PR merge rate, human reversal rate (`triage review --overturned`),
-verdict stability across reruns of the same fingerprint, and self-report mismatches.
+verdict stability across reruns of the same fingerprint, self-report mismatches, and
+unauthorised PRs (should be zero) alongside the count of proposals the policy declined.
 Stated plainly on the report: *merge and reversal rates are acceptance signals, not
 accuracy*. Measuring accuracy needs a blind golden set of human-labelled findings, which
 this does not have.

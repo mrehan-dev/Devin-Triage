@@ -372,7 +372,14 @@ class TriageService:
         log.info("run %s -> session %s (%s)", run_id, state.session_id, state.url)
         return state.session_id
 
-    def await_session(self, run_id: int, *, sleep: Any = time.sleep) -> None:
+    def await_session(
+        self,
+        run_id: int,
+        *,
+        sleep: Any = time.sleep,
+        phase: str = validation.PHASE_ANALYSIS,
+    ) -> Any:
+        """Poll to a terminal state. Returns the state, or None on timeout."""
         run = self._run(run_id)
         session_id = str(run["session_id"])
         deadline = db.now() + self.config.session_timeout_seconds
@@ -386,13 +393,13 @@ class TriageService:
                     run_id,
                     {
                         "status": "running",
+                        "phase": phase,
                         "session_status": state.status,
                         "acus_consumed": state.acus_consumed,
                     },
                 )
             if state.is_terminal:
-                self.finalize(run_id, state)
-                return
+                return state
             if db.now() >= deadline:
                 with db.transaction(self.conn):
                     db.update(
@@ -408,10 +415,19 @@ class TriageService:
                             ),
                         },
                     )
-                return
+                return None
             sleep(self.config.session_poll_interval_seconds)
 
-    def finalize(self, run_id: int, state: Any) -> None:
+    def finalize(self, run_id: int, state: Any, *, sleep: Any = time.sleep) -> None:
+        """Record the analysis, route it, and only then authorise any change.
+
+        The two phases are the point. Phase one is analysis: the session returns
+        a verdict and a *proposal*, and has opened nothing. `routing.route` then
+        decides whether that proposal is allowed to touch the repository, and
+        only if it is does phase two send the session an authorisation to open
+        the pull request it described. Gating after the fact would leave the
+        artifact in place and reduce the routing table to a comment.
+        """
         run = self._run(run_id)
         fingerprint = str(run["fingerprint"])
         result = state.structured_output
@@ -439,7 +455,9 @@ class TriageService:
                 )
             return
 
-        errors = validation.validate(result, expected_fingerprint=fingerprint)
+        errors = validation.validate(
+            result, expected_fingerprint=fingerprint, phase=validation.PHASE_ANALYSIS
+        )
         # Invalid output is not discarded: it is recorded and escalated, because
         # "the agent could not answer in the required shape" is itself a result
         # a human needs to see.
@@ -454,9 +472,45 @@ class TriageService:
             )
         )
 
+        self._record_result(
+            run_id,
+            result,
+            decision,
+            errors,
+            base=base,
+            phase=validation.PHASE_ANALYSIS,
+        )
+        # Nothing has been authorised yet, so any PR the API already reports is
+        # the gate being bypassed.
+        self._record_pull_requests(run_id, state.pull_request_urls, authorized=False)
+
+        if errors:
+            log.warning("run %s produced invalid output: %s", run_id, errors)
+            self._post_verdict(run_id, result, decision, state, valid=False)
+            return
+
+        if decision.expect_pr:
+            acted = self._authorize_and_act(run_id, result, decision, sleep=sleep)
+            if acted is None:
+                return
+            state, result = acted
+
+        self._post_verdict(run_id, result, decision, state, valid=True)
+
+    def _record_result(
+        self,
+        run_id: int,
+        result: dict[str, Any],
+        decision: routing.Decision,
+        errors: list[str],
+        *,
+        base: dict[str, Any],
+        phase: str,
+    ) -> None:
         fields: dict[str, Any] = {
             **base,
             "status": "completed" if not errors else "failed",
+            "phase": phase,
             "structured_valid": int(not errors),
             "raw_output_json": json.dumps(result),
             "routed_action": decision.action,
@@ -474,6 +528,8 @@ class TriageService:
                     "invariant": result["invariant"],
                     "reasoning": result["reasoning"],
                     "what_would_change_my_mind": result["what_would_change_my_mind"],
+                    "proposed_action": result["proposed_action"],
+                    "proposed_change": result.get("proposed_change"),
                     "action_taken": result["action_taken"],
                     "suppression_comment": result.get("suppression_comment"),
                     "claimed_pr_branch": result.get("pr_branch"),
@@ -498,9 +554,29 @@ class TriageService:
                         "why_it_matters": item["why_it_matters"],
                     },
                 )
-            # PR URLs come from the session API, which is authoritative. The
-            # model's own claim is stored separately so the two can be compared.
-            for url in state.pull_request_urls:
+
+    def _record_pull_requests(self, run_id: int, urls: list[str], *, authorized: bool) -> list[str]:
+        """Record PRs the session API reports, and flag any that were not authorised.
+
+        PR URLs come from the session API, which is authoritative; the model's
+        own claim is stored separately so the two can be compared. A PR present
+        when routing did not authorise one is recorded all the same -- pretending
+        it does not exist is how a gate quietly stops working.
+        """
+        known = {
+            str(row["url"])
+            for row in db.all_rows(
+                self.conn,
+                "SELECT url FROM artifacts WHERE run_id = ? AND kind = 'pull_request'",
+                (run_id,),
+            )
+        }
+        fresh = [url for url in urls if url not in known]
+        if not fresh:
+            return []
+
+        with db.transaction(self.conn):
+            for url in fresh:
                 db.insert(
                     self.conn,
                     "artifacts",
@@ -515,11 +591,79 @@ class TriageService:
                         "last_synced_at": db.now(),
                     },
                 )
+            if not authorized:
+                db.update(self.conn, "triage_runs", run_id, {"unauthorized_artifact": 1})
+        if not authorized:
+            log.error(
+                "run %s: %s pull request(s) exist that routing did not authorise: %s",
+                run_id,
+                len(fresh),
+                ", ".join(fresh),
+            )
+        return fresh
 
+    def _authorize_and_act(
+        self,
+        run_id: int,
+        analysis: dict[str, Any],
+        decision: routing.Decision,
+        *,
+        sleep: Any,
+    ) -> tuple[Any, dict[str, Any]] | None:
+        """Phase two: tell the session its proposal is approved, and let it act."""
+        run = self._run(run_id)
+        session_id = str(run["session_id"])
+        message = prompts.authorization_message(analysis, routing_rule=decision.rule)
+
+        try:
+            self.devin.send_message(session_id, message)
+        except DryRunStop as stop:
+            with db.transaction(self.conn):
+                db.update(
+                    self.conn,
+                    "triage_runs",
+                    run_id,
+                    {"status": "policy_blocked", "failure_reason": str(stop)},
+                )
+            return None
+
+        with db.transaction(self.conn):
+            db.update(
+                self.conn,
+                "triage_runs",
+                run_id,
+                {"phase": validation.PHASE_ACT, "act_instructed_at": db.now(), "status": "running"},
+            )
+        log.info("run %s: authorised %s in session %s", run_id, decision.rule, session_id)
+
+        state = self.await_session(run_id, sleep=sleep, phase=validation.PHASE_ACT)
+        if state is None:
+            return None
+
+        result = state.structured_output or analysis
+        errors = validation.validate(
+            result,
+            expected_fingerprint=str(run["fingerprint"]),
+            phase=validation.PHASE_ACT,
+        )
+        self._record_result(
+            run_id,
+            result,
+            decision,
+            errors,
+            base={
+                "completed_at": db.now(),
+                "session_status": state.status,
+                "acus_consumed": state.acus_consumed,
+            },
+            phase=validation.PHASE_ACT,
+        )
+        self._record_pull_requests(run_id, state.pull_request_urls, authorized=True)
         if errors:
-            log.warning("run %s produced invalid output: %s", run_id, errors)
-
-        self._post_verdict(run_id, result, decision, state, valid=not errors)
+            log.warning("run %s: authorised action did not complete cleanly: %s", run_id, errors)
+            self._post_verdict(run_id, result, decision, state, valid=False)
+            return None
+        return state, result
 
     def _post_verdict(
         self,
@@ -544,6 +688,7 @@ class TriageService:
                 result,
                 action=decision.action,
                 routing_rule=decision.rule,
+                authorized=decision.expect_pr,
                 session_url=str(run["session_url"] or ""),
                 pr_urls=state.pull_request_urls,
                 acus=float(run["acus_consumed"] or 0.0),
@@ -579,7 +724,10 @@ class TriageService:
         session_id = self.dispatch(run_id)
         if session_id == "dry_run":
             return
-        self.await_session(run_id, sleep=sleep)
+        state = self.await_session(run_id, sleep=sleep)
+        if state is None:
+            return
+        self.finalize(run_id, state, sleep=sleep)
 
     # -- maintenance -----------------------------------------------------
 

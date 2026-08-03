@@ -196,6 +196,20 @@ def render_dashboard(snap: dict[str, Any], runs: list[dict[str, Any]], config: C
             "claimed a PR the session API does not show",
         )
     }
+{
+        _card(
+            "Unauthorised PRs",
+            trust["unauthorized_prs"],
+            "PRs on runs routing did not authorise — must be 0",
+        )
+    }
+{
+        _card(
+            "Proposals declined",
+            trust["proposals_declined"],
+            "gate held: analysed, commented, no PR",
+        )
+    }
 </div>
 <p class="caveat">{escape(trust["caveat"])}</p>
 

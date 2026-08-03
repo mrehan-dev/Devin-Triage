@@ -130,6 +130,24 @@ def trust_metrics(conn: sqlite3.Connection) -> dict[str, Any]:
         "SELECT 1 FROM artifacts a WHERE a.run_id = r.id AND a.kind = 'pull_request' "
         "AND a.source = 'api')",
     )
+    # The reverse check, and the more important one: a pull request exists on a
+    # run the routing policy did not authorise one for. Any number above zero
+    # means the gate is decorative, which is exactly the failure that motivated
+    # splitting analysis from action.
+    unauthorized = db.scalar(
+        conn,
+        "SELECT COUNT(*) FROM triage_runs r WHERE (r.routed_action IS NULL "
+        "OR r.routed_action <> 'auto_pr') AND EXISTS ("
+        "SELECT 1 FROM artifacts a WHERE a.run_id = r.id AND a.kind = 'pull_request')",
+    )
+
+    # Proposals the policy declined. Not a fault: it is the gate doing its job,
+    # and the count is how you tune min_confidence_for_pr against real traffic.
+    declined = db.scalar(
+        conn,
+        f"SELECT COUNT(*) FROM ({LATEST_COMPLETED}) "  # noqa: S608
+        "WHERE proposed_action IN ('suppression_pr', 'fix_pr') AND routed_action <> 'auto_pr'",
+    )
     return {
         "prs_opened": prs,
         "prs_merged": merged,
@@ -140,6 +158,8 @@ def trust_metrics(conn: sqlite3.Connection) -> dict[str, Any]:
         "reruns_checked": len(stability),
         "unstable_verdicts": len(unstable),
         "self_report_mismatches": mismatch,
+        "unauthorized_prs": unauthorized,
+        "proposals_declined": declined,
         "caveat": TRUST_CAVEAT,
     }
 

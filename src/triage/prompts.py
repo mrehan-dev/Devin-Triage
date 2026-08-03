@@ -80,8 +80,52 @@ Flagged code as captured at scan time:
 {row["code_excerpt"]}
 ```
 
+This turn is analysis only. Investigate and decide, but do not create a branch,
+commit, or pull request, and do not modify any file. Report what you would do in
+`proposed_action` (with the exact `suppression_comment` or `proposed_change` it
+would involve) and set `action_taken` to `none`.
+
+Whether your proposal is carried out is decided by the orchestrator's routing
+policy, not by you. If it is authorised you will get a follow-up message in this
+session telling you to go ahead; if it is not, your analysis is still posted to
+the issue and the finding goes to a human. Both are good outcomes.
+
 Return your result via `provide_structured_output` against the supplied schema.
 Echo `finding_fingerprint` back exactly as given above.
+"""
+
+
+def authorization_message(result: dict[str, Any], *, routing_rule: str) -> str:
+    """Phase two: the routing policy approved the proposal, so act on it."""
+    proposed = result["proposed_action"]
+    if proposed == "suppression_pr":
+        what = (
+            "Add the inline suppression you specified, on the flagged line only:\n\n"
+            f"    {result.get('suppression_comment')}\n\n"
+            "Suppress only this one rule on this one line. Change nothing else."
+        )
+        action_value = "suppression_pr_opened"
+    else:
+        what = (
+            "Implement the minimal fix you described:\n\n"
+            f"    {result.get('proposed_change')}\n\n"
+            "Run the repo's linters and any tests covering the touched file."
+        )
+        action_value = "fix_pr_opened"
+
+    return f"""\
+Your `{proposed}` proposal is authorised by the triage routing policy \
+(rule: `{routing_rule}`). Carry it out now.
+
+{what}
+
+Then open a pull request from a new branch, with a description a reviewer who has
+not seen the finding can evaluate: the rule, the values that flow in and their
+origins, the attack shapes you tested, and the invariant.
+
+Do not revise your verdict, confidence, evidence, or invariant -- they are already
+recorded. Call `provide_structured_output` again with the same analysis, plus
+`action_taken: "{action_value}"` and `pr_branch` set to the branch you pushed.
 """
 
 
@@ -101,11 +145,23 @@ def _fmt_evidence(evidence: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def _action_row(result: dict[str, Any], *, authorized: bool) -> str:
+    proposed = result.get("proposed_action", "unknown")
+    if proposed == "no_code_change":
+        return f"`{proposed}` — no code change proposed"
+    if authorized:
+        return f"`{proposed}` — authorised and carried out"
+    detail = result.get("suppression_comment") or result.get("proposed_change") or ""
+    suffix = f": `{detail}`" if detail else ""
+    return f"`{proposed}` — **proposed but not authorised**{suffix}"
+
+
 def verdict_comment(
     result: dict[str, Any],
     *,
     action: str,
     routing_rule: str,
+    authorized: bool = False,
     session_url: str,
     pr_urls: list[str],
     acus: float,
@@ -142,6 +198,7 @@ def verdict_comment(
 | Analysed at | `{result["analyzed_file"]}:{result["analyzed_line"]}` |
 | Reachable from user input | {result["reachable_from_user_input"]} |
 | Severity (agent's own assessment) | {result["severity_assessment"]} |
+| Agent's proposal | {_action_row(result, authorized=authorized)} |
 | Routed action | `{action}` (rule: `{routing_rule}`) |
 | Pull requests | {pr_line} |
 | Cost | {acus:.2f} ACU ≈ ${acus * usd_per_acu:.2f} |

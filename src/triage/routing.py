@@ -5,6 +5,11 @@ split is deliberate: judgement belongs in the agent, policy belongs in
 deterministic code you can read, diff and tighten. The rule worth pointing at
 is `low confidence overrides any verdict` -- it is the answer to "what stops it
 doing something dumb autonomously", and it lives here rather than in a prompt.
+
+For that to be more than a claim, the decision has to happen *before* the
+artifact exists. The triage session analyses and proposes; only when `route`
+returns AUTO_PR does the orchestrator authorise the session to open the pull
+request. A gate applied after the PR is open is commentary, not policy.
 """
 
 from __future__ import annotations
@@ -28,6 +33,8 @@ VERDICT_LABELS = {
 class Decision:
     action: str
     rule: str
+    # Whether the session is authorised to open a pull request. Nothing else in
+    # the system may create one.
     expect_pr: bool
     labels: list[str]
 

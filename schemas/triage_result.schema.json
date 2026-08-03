@@ -15,6 +15,7 @@
     "reasoning",
     "what_would_change_my_mind",
     "evidence",
+    "proposed_action",
     "action_taken"
   ],
   "properties": {
@@ -98,10 +99,20 @@
       "items": { "type": "string", "maxLength": 200 },
       "description": "Existing suppressions of this same rule elsewhere in the repo, verbatim, so your suppression matches the established convention. Empty array if none exist."
     },
+    "proposed_action": {
+      "type": "string",
+      "enum": ["suppression_pr", "fix_pr", "no_code_change"],
+      "description": "What SHOULD happen to this finding, given your verdict. This is a recommendation, not something you carry out: whether it is authorised is decided by the orchestrator's routing policy, and you will be told explicitly if it is. suppression_pr: record the decision as an inline suppression (false_positive, accepted_risk). fix_pr: change the code (real_fix_needed). no_code_change: leave the code alone (needs_human_review)."
+    },
+    "proposed_change": {
+      "type": ["string", "null"],
+      "maxLength": 600,
+      "description": "Required when proposed_action is fix_pr: the minimal change you would make, specific enough that a reviewer can judge it without you making it. Not a diff; a precise description."
+    },
     "action_taken": {
       "type": "string",
       "enum": ["none", "fix_pr_opened", "suppression_pr_opened", "comment_only"],
-      "description": "What you actually did. Do not report a PR you did not open; the orchestrator cross-checks this against the API."
+      "description": "What you actually did. In the analysis phase this is always 'none': you analyse, you do not act. It becomes fix_pr_opened or suppression_pr_opened only in a follow-up turn where the orchestrator explicitly authorises the change. Do not report a PR you did not open; the orchestrator cross-checks this against the API."
     },
     "pr_branch": {
       "type": ["string", "null"],
@@ -110,7 +121,7 @@
     "suppression_comment": {
       "type": ["string", "null"],
       "maxLength": 200,
-      "description": "The exact inline suppression comment you added, e.g. '# nosec B704 - href from url_for is always a root-relative percent-encoded path'."
+      "description": "The exact inline suppression comment you would add (or did add), e.g. '# nosec B704 - href from url_for is always a root-relative percent-encoded path'. Required when proposed_action is suppression_pr, including in the analysis phase, so the decision is reviewable even if the suppression is never authorised."
     },
     "unresolved_questions": {
       "type": "array",
@@ -126,8 +137,18 @@
         "required": ["verdict"]
       },
       "then": {
-        "properties": { "action_taken": { "const": "comment_only" } },
+        "properties": { "proposed_action": { "const": "no_code_change" } },
         "required": ["unresolved_questions"]
+      }
+    },
+    {
+      "if": {
+        "properties": { "proposed_action": { "const": "fix_pr" } },
+        "required": ["proposed_action"]
+      },
+      "then": {
+        "properties": { "proposed_change": { "type": "string", "minLength": 20 } },
+        "required": ["proposed_change"]
       }
     },
     {
@@ -141,11 +162,12 @@
     },
     {
       "if": {
-        "properties": { "action_taken": { "const": "suppression_pr_opened" } },
-        "required": ["action_taken"]
+        "properties": { "proposed_action": { "const": "suppression_pr" } },
+        "required": ["proposed_action"]
       },
       "then": {
-        "properties": { "suppression_comment": { "type": "string", "minLength": 10 } }
+        "properties": { "suppression_comment": { "type": "string", "minLength": 10 } },
+        "required": ["suppression_comment"]
       }
     }
   ]

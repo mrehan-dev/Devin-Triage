@@ -9,7 +9,6 @@
     "of the shape of a session result -- they are NOT Devin output, and the",
     "dashboard labels every simulated run as such."
   ],
-
   "B704:superset/models/dashboard.py:296": {
     "acus": 4.2,
     "result": {
@@ -48,12 +47,13 @@
       "existing_suppression_examples": [
         "return Markup(f'<a href=\"{href}\">{name}</a>')  # noqa: S704"
       ],
-      "action_taken": "suppression_pr_opened",
-      "pr_branch": "devin/triage-b704-dashboard-link",
+      "proposed_action": "suppression_pr",
+      "action_taken": "none",
+      "pr_branch": null,
       "suppression_comment": "# nosec B704 - href is url_for output (root-relative, percent-encoded); title is markupsafe-escaped"
-    }
+    },
+    "act_branch": "devin/triage-b704-dashboard-link"
   },
-
   "B704:superset/models/slice.py:380": {
     "acus": 3.6,
     "result": {
@@ -83,12 +83,12 @@
         }
       ],
       "existing_suppression_examples": [],
-      "action_taken": "comment_only",
+      "proposed_action": "suppression_pr",
+      "action_taken": "none",
       "pr_branch": null,
-      "suppression_comment": null
+      "suppression_comment": "# nosec B704 - href is url_for('ExploreView.root', slice_id=self.id); slice_id is an integer PK, so no user text reaches the attribute"
     }
   },
-
   "B105:superset/config.py:2874": {
     "acus": 2.4,
     "result": {
@@ -120,12 +120,13 @@
       "existing_suppression_examples": [
         "SMTP_PASSWORD = \"superset\"  # noqa: S105"
       ],
-      "action_taken": "suppression_pr_opened",
-      "pr_branch": "devin/triage-b105-cache-redis-password",
+      "proposed_action": "suppression_pr",
+      "action_taken": "none",
+      "pr_branch": null,
       "suppression_comment": "# nosec B105 - empty placeholder in the default CACHE_CONFIG template, not a credential"
-    }
+    },
+    "act_branch": "devin/triage-b105-cache-redis-password"
   },
-
   "B105:superset/config.py:2879": {
     "acus": 2.1,
     "result": {
@@ -155,12 +156,13 @@
         }
       ],
       "existing_suppression_examples": [],
-      "action_taken": "suppression_pr_opened",
-      "pr_branch": "devin/triage-b105-sentinel-password",
+      "proposed_action": "suppression_pr",
+      "action_taken": "none",
+      "pr_branch": null,
       "suppression_comment": "# nosec B105 - None placeholder in the default CACHE_CONFIG template, not a credential"
-    }
+    },
+    "act_branch": "devin/triage-b105-sentinel-password"
   },
-
   "B608:superset/db_engine_specs/bigquery.py:1135": {
     "acus": 6.4,
     "result": {
@@ -192,7 +194,8 @@
       "existing_suppression_examples": [
         "sql = f\"SELECT {column_name_quoted} FROM {full_table}\"  # noqa: S608"
       ],
-      "action_taken": "comment_only",
+      "proposed_action": "no_code_change",
+      "action_taken": "none",
       "pr_branch": null,
       "suppression_comment": null,
       "unresolved_questions": [
@@ -201,7 +204,6 @@
       ]
     }
   },
-
   "B608:superset/db_engine_specs/bigquery.py:1175": {
     "acus": 3.9,
     "result": {
@@ -231,7 +233,8 @@
         }
       ],
       "existing_suppression_examples": [],
-      "action_taken": "comment_only",
+      "proposed_action": "no_code_change",
+      "action_taken": "none",
       "pr_branch": null,
       "suppression_comment": null,
       "unresolved_questions": [
@@ -239,7 +242,6 @@
       ]
     }
   },
-
   "B403:superset/key_value/types.py:20": {
     "acus": 3.1,
     "result": {
@@ -269,12 +271,13 @@
         }
       ],
       "existing_suppression_examples": [],
-      "action_taken": "suppression_pr_opened",
-      "pr_branch": "devin/triage-b403-key-value-pickle",
+      "proposed_action": "suppression_pr",
+      "action_taken": "none",
+      "pr_branch": null,
       "suppression_comment": "# nosec B403 - pickle used only for values Superset wrote to its own metadata DB, never request bytes"
-    }
+    },
+    "act_branch": "devin/triage-b403-key-value-pickle"
   },
-
   "B403:superset/migrations/versions/2022-06-27_14-59_7fb8bca906d2_permalink_rename_filterstate.py:29": {
     "acus": 2.2,
     "result": {
@@ -304,12 +307,12 @@
         }
       ],
       "existing_suppression_examples": [],
-      "action_taken": "comment_only",
+      "proposed_action": "suppression_pr",
+      "action_taken": "none",
       "pr_branch": null,
-      "suppression_comment": null
+      "suppression_comment": "# nosec B403 - one-shot Alembic migration unpickling rows Superset itself wrote to its metadata DB"
     }
   },
-
   "B404:superset/sql_validators/sqlite.py:22": {
     "acus": 2.8,
     "result": {
@@ -341,12 +344,13 @@
       "existing_suppression_examples": [
         "result = subprocess.run(  # noqa: S603"
       ],
-      "action_taken": "suppression_pr_opened",
-      "pr_branch": "devin/triage-b404-sqlite-validator-import",
+      "proposed_action": "suppression_pr",
+      "action_taken": "none",
+      "pr_branch": null,
       "suppression_comment": "# nosec B404 - import only; the sole call site uses an argument list with shell=False"
-    }
+    },
+    "act_branch": "devin/triage-b404-sqlite-validator-import"
   },
-
   "B404:superset/utils/network.py:20": {
     "acus": 2.6,
     "result": {
@@ -378,12 +382,13 @@
       "existing_suppression_examples": [
         "output = subprocess.call(command, timeout=PING_TIMEOUT)  # noqa: S603"
       ],
-      "action_taken": "suppression_pr_opened",
-      "pr_branch": "devin/triage-b404-network-import",
+      "proposed_action": "suppression_pr",
+      "action_taken": "none",
+      "pr_branch": null,
       "suppression_comment": "# nosec B404 - import only; the sole call site passes a command list and is gated by is_safe_host"
-    }
+    },
+    "act_branch": "devin/triage-b404-network-import"
   },
-
   "B101:superset/commands/annotation_layer/annotation/delete.py:41": {
     "acus": 5.1,
     "result": {
@@ -413,12 +418,14 @@
         }
       ],
       "existing_suppression_examples": [],
-      "action_taken": "fix_pr_opened",
-      "pr_branch": "devin/triage-b101-annotation-delete-assert",
+      "proposed_action": "fix_pr",
+      "proposed_change": "Replace `assert self._models` in run() with an explicit `if not self._models: raise AnnotationNotFoundError()`, so the guard survives Python -O. No other behaviour changes; the command's existing error type is reused.",
+      "action_taken": "none",
+      "pr_branch": null,
       "suppression_comment": null
-    }
+    },
+    "act_branch": "devin/triage-b101-annotation-delete-assert"
   },
-
   "B101:superset/cli/test_db.py:131": {
     "acus": 1.9,
     "_comment": "Deliberately invalid: every evidence entry sits on the flagged line, so orchestrator policy validation rejects it and the run escalates. Demonstrates that a badly-supported verdict is recorded and surfaced rather than silently trusted.",
@@ -449,9 +456,10 @@
         }
       ],
       "existing_suppression_examples": [],
-      "action_taken": "comment_only",
+      "proposed_action": "suppression_pr",
+      "action_taken": "none",
       "pr_branch": null,
-      "suppression_comment": null
+      "suppression_comment": "# nosec B101 - assert in a CLI connectivity diagnostic, not on a request path"
     }
   }
 }

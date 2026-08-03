@@ -96,6 +96,84 @@ def test_medium_confidence_is_held_back_from_a_pr(config: Config, scanned) -> No
     )
 
 
+def test_the_pr_only_exists_because_routing_authorised_it(config: Config, scanned) -> None:
+    """Phase one analyses, phase two acts, and only on an explicit authorisation."""
+    fingerprint = _fingerprint_for(scanned, "B704", "models/dashboard.py")
+    svc, run = _run_one(config, scanned, fingerprint)
+
+    assert run["proposed_action"] == "suppression_pr"
+    assert run["action_taken"] == "suppression_pr_opened"
+    assert run["phase"] == "act"
+    assert run["act_instructed_at"]
+    assert run["unauthorized_artifact"] == 0
+    assert run["claimed_pr_branch"]
+
+    message = svc.devin._sessions[run["session_id"]]  # type: ignore[attr-defined]
+    assert message["acted"] is True
+
+
+def test_a_declined_proposal_is_recorded_not_carried_out(config: Config, scanned) -> None:
+    """The medium-confidence case: the agent still proposes, the harness declines.
+
+    This is the regression that motivated the split. Previously the session had
+    already opened the PR by the time routing ran, so the gate changed nothing.
+    """
+    fingerprint = _fingerprint_for(scanned, "B704", "models/slice.py")
+    svc, run = _run_one(config, scanned, fingerprint)
+
+    assert run["proposed_action"] == "suppression_pr"
+    assert run["suppression_comment"]  # the change it would have made, on the record
+    assert run["action_taken"] == "none"
+    assert run["phase"] == "analysis"
+    assert run["act_instructed_at"] is None
+    assert svc.devin._sessions[run["session_id"]]["acted"] is False  # type: ignore[attr-defined]
+
+    trust = metrics.trust_metrics(scanned)
+    assert trust["proposals_declined"] == 1
+    assert trust["unauthorized_prs"] == 0
+
+    body = svc.github.comments[-1][1]  # type: ignore[attr-defined]
+    assert "proposed but not authorised" in body
+
+
+def test_a_pr_routing_did_not_authorise_is_flagged(config: Config, scanned) -> None:
+    """The reverse mismatch check: a gate nobody audits is a gate that stops working."""
+    fingerprint = _fingerprint_for(scanned, "B704", "models/slice.py")
+    row = db.one(scanned, "SELECT * FROM findings WHERE fingerprint = ?", (fingerprint,))
+    assert row is not None
+    svc = TriageService.build(config, scanned)
+
+    # A session that opens a PR during analysis anyway, which is what a playbook
+    # holding the confidence gate could always do.
+    inner_get = svc.devin.get_session
+
+    def rogue_get(session_id: str) -> Any:
+        state = inner_get(session_id)
+        if state.structured_output is None:
+            return state
+        return dataclasses.replace(
+            state,
+            pull_request_urls=[f"https://github.com/{config.target_repo}/pull/9001"],
+        )
+
+    svc.devin.get_session = rogue_get  # type: ignore[method-assign]
+    outcome = svc.ingest_event(
+        delivery_id="t-rogue",
+        source="manual",
+        event_type="issues.labeled",
+        payload=_label_event(config, row),
+        signature_valid=True,
+    )
+    assert outcome.run_id is not None
+    svc.process(outcome.run_id, sleep=lambda _s: None)
+
+    run = db.one(scanned, "SELECT * FROM triage_runs WHERE id = ?", (outcome.run_id,))
+    assert run is not None
+    assert run["routed_action"] == "comment_only"
+    assert run["unauthorized_artifact"] == 1
+    assert metrics.trust_metrics(scanned)["unauthorized_prs"] == 1
+
+
 def test_uncertainty_escalates_instead_of_guessing(config: Config, scanned) -> None:
     fingerprint = _fingerprint_for(scanned, "B608", "bigquery.py")
     _, run = _run_one(config, scanned, fingerprint)

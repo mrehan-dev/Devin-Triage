@@ -94,6 +94,25 @@ def test_human_review_requires_open_questions(a_valid_result: dict) -> None:
     assert validation.validate(result)
 
 
+def test_an_analysis_turn_that_acted_is_rejected(a_valid_result: dict) -> None:
+    """The phase contract, enforced. Analysis proposes; only an authorised
+    follow-up turn is allowed to have opened anything."""
+    result = copy.deepcopy(a_valid_result)
+    result["action_taken"] = "suppression_pr_opened"
+    result["pr_branch"] = "devin/jumped-the-gun"
+    errors = validation.policy_errors(result, phase=validation.PHASE_ANALYSIS)
+    assert any("analysis phase must not act" in error for error in errors)
+    # The same output is exactly what the act phase requires.
+    assert validation.policy_errors(result, phase=validation.PHASE_ACT) == []
+
+
+def test_the_act_turn_must_do_what_was_authorised(a_valid_result: dict) -> None:
+    result = copy.deepcopy(a_valid_result)
+    result["action_taken"] = "none"
+    errors = validation.policy_errors(result, phase=validation.PHASE_ACT)
+    assert any("authorised suppression_pr_opened" in error for error in errors)
+
+
 def test_all_fixture_verdicts_are_schema_valid() -> None:
     """The canned results are the demo. If one drifts from the schema, simulate
     mode would be showing something the real pipeline would reject."""

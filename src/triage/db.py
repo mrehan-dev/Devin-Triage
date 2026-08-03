@@ -29,6 +29,11 @@ def connect(db_path: Path) -> sqlite3.Connection:
 _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("triage_runs", "measured_usd", "REAL"),
     ("triage_runs", "cost_note", "TEXT"),
+    ("triage_runs", "proposed_action", "TEXT"),
+    ("triage_runs", "proposed_change", "TEXT"),
+    ("triage_runs", "phase", "TEXT"),
+    ("triage_runs", "act_instructed_at", "INTEGER"),
+    ("triage_runs", "unauthorized_artifact", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 

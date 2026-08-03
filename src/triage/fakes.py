@@ -31,6 +31,12 @@ SCAN_FIXTURE_PATH = REPO_ROOT / "fixtures" / "bandit_scan.json"
 # enough to exercise the polling path rather than skipping straight to a result.
 POLLS_BEFORE_FINISHED = 2
 
+# Substring of prompts.authorization_message that tells the fake session its
+# proposal was approved, mirroring how a real session reads the instruction.
+AUTHORIZATION_MARKER = "authorised by the triage routing policy"
+
+_ACTED = {"suppression_pr": "suppression_pr_opened", "fix_pr": "fix_pr_opened"}
+
 
 def _load_verdicts() -> dict[str, dict[str, Any]]:
     raw = json.loads(VERDICTS_PATH.read_text())
@@ -79,6 +85,9 @@ class FakeDevinClient:
             "fingerprint": fingerprint,
             "spec": spec,
             "polls": 0,
+            # Simulated sessions are two-phase like real ones: they analyse,
+            # and only act once the orchestrator authorises the proposal.
+            "acted": False,
         }
         log.info(
             "SIMULATE: session %s for %s (%s)",
@@ -118,7 +127,12 @@ class FakeDevinClient:
         result["finding_fingerprint"] = session["fingerprint"]
 
         pull_requests = []
-        if result.get("action_taken") in {"fix_pr_opened", "suppression_pr_opened"}:
+        if session["acted"]:
+            result["action_taken"] = _ACTED[str(result.get("proposed_action"))]
+            result["pr_branch"] = (spec or {}).get(
+                "act_branch", f"devin/triage-{(session['fingerprint'] or 'unknown')[:8]}"
+            )
+            acus += 0.6
             pr_number = 5000 + int(session_id.rsplit("-", 1)[1])
             pull_requests.append(f"https://github.com/{self.config.target_repo}/pull/{pr_number}")
 
@@ -134,6 +148,12 @@ class FakeDevinClient:
 
     def send_message(self, session_id: str, message: str) -> None:
         log.info("SIMULATE: message to %s: %s", session_id, message.splitlines()[0])
+        session = self._sessions.get(session_id)
+        if session is None:
+            return
+        if AUTHORIZATION_MARKER in message:
+            session["acted"] = True
+            session["polls"] = 0
 
 
 def _fingerprint_from_prompt(prompt: str) -> str | None:
@@ -179,7 +199,8 @@ def _fallback_result(fingerprint: str | None) -> dict[str, Any]:
             },
         ],
         "existing_suppression_examples": [],
-        "action_taken": "comment_only",
+        "proposed_action": "no_code_change",
+        "action_taken": "none",
         "pr_branch": None,
         "suppression_comment": None,
         "unresolved_questions": ["No simulated result exists; triage this finding live."],
