@@ -36,6 +36,7 @@ def cmd_scan(config: Config, args: argparse.Namespace) -> int:
     """Discovery loop: scan, fingerprint, dedupe, persist."""
     conn = _open(config)
     started = db.now()
+    ran_scanner = not (args.from_fixture or not args.repo)
     if args.from_fixture or not args.repo:
         path = Path(args.from_fixture) if args.from_fixture else FIXTURE_SCAN
         log.info("loading captured bandit report %s", path)
@@ -49,6 +50,18 @@ def cmd_scan(config: Config, args: argparse.Namespace) -> int:
         version, commit = discovery.bandit_version(), discovery.git_commit_sha(repo_root)
 
     findings = discovery.parse_bandit_report(report_json, repo_root)
+    problems = discovery.scan_health_errors(report_json, findings, ran_scanner=ran_scanner)
+    for problem in problems:
+        log.error("scan health: %s", problem)
+    if problems and not args.ignore_scan_health:
+        log.error(
+            "refusing to record %s finding(s) from an untrustworthy scan; "
+            "pass --ignore-scan-health to override",
+            len(findings),
+        )
+        conn.close()
+        return 2
+
     scan_id, new = discovery.record_scan(
         conn,
         findings,
@@ -167,7 +180,13 @@ def cmd_simulate(config: Config, args: argparse.Namespace) -> int:
         log.info("empty database; loading the captured scan fixture first")
         cmd_scan(
             config,
-            argparse.Namespace(repo=None, from_fixture=None, target=None, include_suppressed=False),
+            argparse.Namespace(
+                repo=None,
+                from_fixture=None,
+                target=None,
+                include_suppressed=False,
+                ignore_scan_health=False,
+            ),
         )
         conn = _open(config)
 
@@ -396,6 +415,11 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--from-fixture", help="path to a saved bandit JSON report")
     scan.add_argument("--target", action="append", help="subpath to scan (repeatable)")
     scan.add_argument("--include-suppressed", action="store_true")
+    scan.add_argument(
+        "--ignore-scan-health",
+        action="store_true",
+        help="record the scan even if it looks like the scanner under-reported",
+    )
     scan.set_defaults(func=cmd_scan)
 
     sample = sub.add_parser("sample", help="pick a reproducible stratified sample to triage")

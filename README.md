@@ -14,21 +14,27 @@ docker compose up --build           # http://localhost:8000 — simulate mode, n
 
 ## The problem this solves
 
-Bandit reports **269 findings** under `superset/` on `apache/superset@master`. Almost
-none of them are new work:
+Bandit reports **219 findings** under `superset/` on
+[`mrehan-dev/superset@master`](https://github.com/mrehan-dev/superset). Almost none of
+them are new work:
 
 | | |
 |---|---|
-| Findings Bandit reports | 269 |
+| Findings Bandit reports | 219 |
 | Carrying `# nosec` (the only marker Bandit honours) | **0** |
-| Sitting on a line with `# noqa: S<same rule>` — a ruff/flake8-bandit suppression of the *identical* check | **122** |
-| Genuinely untriaged | 147 |
+| Sitting on a line with `# noqa: S<same rule>` — a ruff/flake8-bandit suppression of the *identical* check | **119** |
+| Genuinely untriaged | 100 (95 unique fingerprints) |
 
-Two things follow. First, 45% of the backlog is questions the maintainers already
+Every count here is **bandit 1.8.6 on Python 3.12 at this commit**. The scanner version
+materially changes the total, so a number without a version attached is not a number
+(see [Scanner environment](#scanner-environment)).
+
+Two things follow. First, 54% of the backlog is questions the maintainers already
 answered — in the linter the repo actually runs — and Bandit re-reports all of them
 every scan because it cannot read that dialect. Second, nothing is ever recorded in
-a form Bandit honours, so the backlog cannot shrink: the 147 real questions re-fire
-forever, and a human pays 10–20 minutes per finding to re-derive the same answer.
+a form Bandit honours, so the backlog cannot shrink: the 100 real questions (95 after
+deduping by fingerprint) re-fire forever, and a human pays 10–20 minutes per finding to
+re-derive the same answer.
 
 The work being automated is not "fix vulnerabilities". It is **triage**: read the
 flagged line, trace where its inputs come from, decide whether the scanner is right,
@@ -133,7 +139,7 @@ the real schema, run through the real event path, validation, routing and persis
 The dashboard and report say so on every screen.
 
 ```bash
-make venv
+make venv                # requires python 3.10–3.13; see Scanner environment
 make simulate            # 12 findings end to end, writes reports/report.md
 make demo                # same, then serves the dashboard on :8000
 ```
@@ -163,6 +169,26 @@ writes it to `reports/dry_run/`, and stops before the POST.
 python -m triage --dry-run triage 47e4fe2a      # fingerprint prefix
 cat reports/dry_run/session_payload_01.json
 ```
+
+### Scanner environment
+
+Bandit's own version and interpreter change the numbers, so the environment is part of
+every count this repo prints.
+
+- **Pinned to `bandit==1.8.6`** (`requirements.txt`). The published counts above are that
+  version at this commit; another version reports a different total.
+- **Python 3.10–3.13 only** (`requires-python = ">=3.10,<3.14"`). On Python 3.14, bandit
+  1.8.6 loads all 36 plugins but only `B101` produces findings: a three-line file with a
+  hardcoded password, a `hashlib.md5` call and a `%`-formatted SQL string reports nothing
+  on 3.14 and `B105`/`B324`/`B608` on 3.12. There is no error, no warning and a normal exit
+  code — a real scan came back as 9 findings instead of 219. `triage scan` now refuses to
+  record a scan that trips either check (run on an unsupported interpreter, or findings
+  concentrated in a single rule across a large tree); `--ignore-scan-health` overrides.
+- **The container is the reproducible path.** The `Dockerfile` pins `python:3.11-slim`, so
+  `docker compose up` is unaffected by the 3.14 behaviour regardless of the host's Python.
+- Bandit is invoked as `sys.executable -m bandit`, so it resolves against the interpreter
+  running the pipeline rather than `PATH` — the `make` targets call `.venv/bin/python`
+  without activating the venv, and a `PATH` lookup misses the venv's bandit entirely.
 
 ### Live
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
 
 from triage import db, discovery, sampling
@@ -76,6 +78,56 @@ def test_line_drift_does_not_refile(scanned, scan_report: dict) -> None:
         scanned, findings, repo="r", commit_sha="c3", tool_version="v", started_at=db.now()
     )
     assert new == []
+
+
+def _report_with_files(results: list[dict], file_count: int) -> dict:
+    metrics = {f"f{i}.py": {"loc": 1} for i in range(file_count)}
+    metrics["_totals"] = {"loc": file_count}
+    return {"results": results, "metrics": metrics}
+
+
+def test_single_rule_across_a_large_tree_is_treated_as_a_broken_scan(scan_report: dict) -> None:
+    """The shape of bandit's silent plugin failure: one rule, whole codebase."""
+    one_rule = [
+        {**r, "test_id": "B101", "test_name": "assert_used"} for r in scan_report["results"]
+    ]
+    report = _report_with_files(one_rule, 1200)
+    findings = discovery.parse_bandit_report(report, Path())
+    problems = discovery.scan_health_errors(report, findings, ran_scanner=True)
+    assert any("B101" in problem for problem in problems)
+
+
+def test_a_mixed_scan_is_healthy(scan_report: dict) -> None:
+    report = _report_with_files(scan_report["results"], 1200)
+    findings = discovery.parse_bandit_report(report, Path())
+    assert discovery.scan_health_errors(report, findings, ran_scanner=True) == []
+
+
+def test_unsupported_interpreter_is_reported(monkeypatch, scan_report: dict) -> None:
+    findings = discovery.parse_bandit_report(scan_report, Path())
+    monkeypatch.setattr(discovery, "UNSUPPORTED_PYTHON", (3, 0))
+    assert discovery.scan_health_errors(scan_report, findings, ran_scanner=True)
+    # A report loaded from disk was produced by some other interpreter.
+    assert discovery.scan_health_errors(scan_report, findings, ran_scanner=False) == []
+
+
+def test_bandit_is_invoked_through_the_running_interpreter(monkeypatch, tmp_path: Path) -> None:
+    """PATH does not include .venv/bin unless the venv is activated; make never does."""
+    captured: dict[str, list[str]] = {}
+
+    class Result:
+        returncode = 0
+        stdout = '{"results": [], "metrics": {}}'
+        stderr = ""
+
+    def fake_run(cmd, **kwargs):
+        captured["cmd"] = cmd
+        return Result()
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    discovery.run_bandit(tmp_path, ["superset"])
+    assert captured["cmd"][:3] == [sys.executable, "-m", "bandit"]
+    assert captured["cmd"][-1] == "superset"
 
 
 def test_sample_is_reproducible(scanned) -> None:
