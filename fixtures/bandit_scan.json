@@ -1,0 +1,362 @@
+{
+ "errors": [],
+ "generated_at": "2026-08-03T07:36:33Z",
+ "metrics": {
+  "_totals": {
+   "loc": 0,
+   "nosec": 0,
+   "skipped_tests": 0
+  }
+ },
+ "results": [
+  {
+   "code": "130         row = conn.execute(select_stmt).fetchone()\n131         assert row[0] == now\n132         console.print(\":thumbs_up: [green]Success!\")\n",
+   "col_offset": 8,
+   "end_col_offset": 28,
+   "filename": "superset/cli/test_db.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 703,
+    "link": "https://cwe.mitre.org/data/definitions/703.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+   "line_number": 131,
+   "line_range": [
+    131
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html",
+   "test_id": "B101",
+   "test_name": "assert_used"
+  },
+  {
+   "code": "40         self.validate()\n41         assert self._models\n42         AnnotationDAO.delete(self._models)\n",
+   "col_offset": 8,
+   "end_col_offset": 27,
+   "filename": "superset/commands/annotation_layer/annotation/delete.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 703,
+    "link": "https://cwe.mitre.org/data/definitions/703.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+   "line_number": 41,
+   "line_range": [
+    41
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html",
+   "test_id": "B101",
+   "test_name": "assert_used"
+  },
+  {
+   "code": "2873     \"CACHE_REDIS_USER\": \"\",\n2874     \"CACHE_REDIS_PASSWORD\": \"\",\n2875     \"CACHE_REDIS_DB\": 0,\n2876     \"CACHE_DEFAULT_TIMEOUT\": 300,\n2877     \"CACHE_REDIS_SENTINELS\": [(\"localhost\", 26379)],\n2878     \"CACHE_REDIS_SENTINEL_MASTER\": \"mymaster\",\n2879     \"CACHE_REDIS_SENTINEL_PASSWORD\": None,\n2880     \"CACHE_REDIS_SSL\": False,  # True or False\n2881     \"CACHE_REDIS_SSL_CERTFILE\": None,\n2882     \"CACHE_REDIS_SSL_KEYFILE\": None,\n2883     \"CACHE_REDIS_SSL_CERT_REQS\": \"required\",\n2884     \"CACHE_REDIS_SSL_CA_CERTS\": None,\n2885 }\n2886 \n2887 # Embedded config options\n2888 GUEST_ROLE_NAME = \"Public\"\n2889 GUEST_TOKEN_JWT_SECRET = CHANGE_ME_GUEST_TOKEN_JWT_SECRET\n2890 GUEST_TOKEN_JWT_ALGO = \"HS256\"  # noqa: S105\n2891 GUEST_TOKEN_HEADER_NAME = \"X-GuestToken\"  # noqa: S105\n",
+   "col_offset": 4,
+   "end_col_offset": 26,
+   "filename": "superset/config.py",
+   "issue_confidence": "MEDIUM",
+   "issue_cwe": {
+    "id": 259,
+    "link": "https://cwe.mitre.org/data/definitions/259.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Possible hardcoded password: ''",
+   "line_number": 2874,
+   "line_range": [
+    2869,
+    2870,
+    2871,
+    2872,
+    2873,
+    2874,
+    2875,
+    2876,
+    2877,
+    2878,
+    2879,
+    2880,
+    2881,
+    2882,
+    2883,
+    2884,
+    2885
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html",
+   "test_id": "B105",
+   "test_name": "hardcoded_password_string"
+  },
+  {
+   "code": "2878     \"CACHE_REDIS_SENTINEL_MASTER\": \"mymaster\",\n2879     \"CACHE_REDIS_SENTINEL_PASSWORD\": None,\n2880     \"CACHE_REDIS_SSL\": False,  # True or False\n2881     \"CACHE_REDIS_SSL_CERTFILE\": None,\n2882     \"CACHE_REDIS_SSL_KEYFILE\": None,\n2883     \"CACHE_REDIS_SSL_CERT_REQS\": \"required\",\n2884     \"CACHE_REDIS_SSL_CA_CERTS\": None,\n2885 }\n2886 \n2887 # Embedded config options\n2888 GUEST_ROLE_NAME = \"Public\"\n2889 GUEST_TOKEN_JWT_SECRET = CHANGE_ME_GUEST_TOKEN_JWT_SECRET\n2890 GUEST_TOKEN_JWT_ALGO = \"HS256\"  # noqa: S105\n2891 GUEST_TOKEN_HEADER_NAME = \"X-GuestToken\"  # noqa: S105\n2892 GUEST_TOKEN_JWT_EXP_SECONDS = 300  # 5 minutes\n2893 # Audience for the Superset guest token used in embedded mode.\n2894 # Can be a string or a callable. Defaults to WEBDRIVER_BASEURL.\n2895 # When generating the guest token, ensure the\n2896 # payload's `aud` matches GUEST_TOKEN_JWT_AUDIENCE.\n",
+   "col_offset": 4,
+   "end_col_offset": 35,
+   "filename": "superset/config.py",
+   "issue_confidence": "MEDIUM",
+   "issue_cwe": {
+    "id": 259,
+    "link": "https://cwe.mitre.org/data/definitions/259.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Possible hardcoded password: 'None'",
+   "line_number": 2879,
+   "line_range": [
+    2869,
+    2870,
+    2871,
+    2872,
+    2873,
+    2874,
+    2875,
+    2876,
+    2877,
+    2878,
+    2879,
+    2880,
+    2881,
+    2882,
+    2883,
+    2884,
+    2885
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html",
+   "test_id": "B105",
+   "test_name": "hardcoded_password_string"
+  },
+  {
+   "code": "1134         information_schema = cls._information_schema_ref(schema, catalog)\n1135         query = f\"\"\"\n1136         SELECT table_name\n1137         FROM {information_schema}\n1138         WHERE table_type = 'MATERIALIZED VIEW'\n1139         \"\"\"  # noqa: S608\n1140 \n",
+   "col_offset": 16,
+   "end_col_offset": 11,
+   "filename": "superset/db_engine_specs/bigquery.py",
+   "issue_confidence": "LOW",
+   "issue_cwe": {
+    "id": 89,
+    "link": "https://cwe.mitre.org/data/definitions/89.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Possible SQL injection vector through string-based query construction.",
+   "line_number": 1135,
+   "line_range": [
+    1135,
+    1136,
+    1137,
+    1138,
+    1139
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html",
+   "test_id": "B608",
+   "test_name": "hardcoded_sql_expressions"
+  },
+  {
+   "code": "1174         information_schema = cls._information_schema_ref(schema, catalog)\n1175         query = f\"\"\"\n1176         SELECT table_name\n1177         FROM {information_schema}\n1178         WHERE table_type = 'VIEW'\n1179         \"\"\"  # noqa: S608\n1180 \n",
+   "col_offset": 16,
+   "end_col_offset": 11,
+   "filename": "superset/db_engine_specs/bigquery.py",
+   "issue_confidence": "LOW",
+   "issue_cwe": {
+    "id": 89,
+    "link": "https://cwe.mitre.org/data/definitions/89.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Possible SQL injection vector through string-based query construction.",
+   "line_number": 1175,
+   "line_range": [
+    1175,
+    1176,
+    1177,
+    1178,
+    1179
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html",
+   "test_id": "B608",
+   "test_name": "hardcoded_sql_expressions"
+  },
+  {
+   "code": "19 import json\n20 import pickle\n21 from abc import ABC, abstractmethod\n",
+   "col_offset": 0,
+   "end_col_offset": 13,
+   "filename": "superset/key_value/types.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 502,
+    "link": "https://cwe.mitre.org/data/definitions/502.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Consider possible security implications associated with pickle module.",
+   "line_number": 20,
+   "line_range": [
+    20
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b403-import-pickle",
+   "test_id": "B403",
+   "test_name": "blacklist"
+  },
+  {
+   "code": "28 \n29 import pickle  # noqa: E402\n30 \n",
+   "col_offset": 0,
+   "end_col_offset": 13,
+   "filename": "superset/migrations/versions/2022-06-27_14-59_7fb8bca906d2_permalink_rename_filterstate.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 502,
+    "link": "https://cwe.mitre.org/data/definitions/502.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Consider possible security implications associated with pickle module.",
+   "line_number": 29,
+   "line_range": [
+    29
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b403-import-pickle",
+   "test_id": "B403",
+   "test_name": "blacklist"
+  },
+  {
+   "code": "295         )\n296         return Markup(f'<a href=\"{href}\">{title}</a>')\n297 \n",
+   "col_offset": 15,
+   "end_col_offset": 54,
+   "filename": "superset/models/dashboard.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 79,
+    "link": "https://cwe.mitre.org/data/definitions/79.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Potential XSS with ``markupsafe.Markup`` detected. Do not use ``Markup`` on untrusted data.",
+   "line_number": 296,
+   "line_range": [
+    296
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b704_markupsafe_markup_xss.html",
+   "test_id": "B704",
+   "test_name": "markupsafe_markup_xss"
+  },
+  {
+   "code": "379         href = url_for(\"ExploreView.root\", slice_id=self.id)\n380         return Markup(f'<a href=\"{href}\">{name}</a>')\n381 \n",
+   "col_offset": 15,
+   "end_col_offset": 53,
+   "filename": "superset/models/slice.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 79,
+    "link": "https://cwe.mitre.org/data/definitions/79.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Potential XSS with ``markupsafe.Markup`` detected. Do not use ``Markup`` on untrusted data.",
+   "line_number": 380,
+   "line_range": [
+    380
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b704_markupsafe_markup_xss.html",
+   "test_id": "B704",
+   "test_name": "markupsafe_markup_xss"
+  },
+  {
+   "code": "21 import re\n22 import subprocess\n23 \n",
+   "col_offset": 0,
+   "end_col_offset": 17,
+   "filename": "superset/sql_validators/sqlite.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 78,
+    "link": "https://cwe.mitre.org/data/definitions/78.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Consider possible security implications associated with the subprocess module.",
+   "line_number": 22,
+   "line_range": [
+    22
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
+   "test_id": "B404",
+   "test_name": "blacklist"
+  },
+  {
+   "code": "19 import socket\n20 import subprocess\n21 \n",
+   "col_offset": 0,
+   "end_col_offset": 17,
+   "filename": "superset/utils/network.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 78,
+    "link": "https://cwe.mitre.org/data/definitions/78.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Consider possible security implications associated with the subprocess module.",
+   "line_number": 20,
+   "line_range": [
+    20
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
+   "test_id": "B404",
+   "test_name": "blacklist"
+  },
+  {
+   "code": "299                 df[column] = df[column].apply(format_.format)\n300             except Exception:  # pylint: disable=broad-except  # noqa: S110\n301                 # if we can't format the column for any reason, send as is\n302                 pass\n303 \n",
+   "col_offset": 12,
+   "end_col_offset": 20,
+   "filename": "superset/charts/client_processing.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 703,
+    "link": "https://cwe.mitre.org/data/definitions/703.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Try, Except, Pass detected.",
+   "line_number": 300,
+   "line_range": [
+    300,
+    301,
+    302
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
+   "test_id": "B110",
+   "test_name": "try_except_pass"
+  },
+  {
+   "code": "79                     sm.find_role(role),\n80                     password=\"general\",  # noqa: S106\n81                 )\n",
+   "col_offset": 16,
+   "end_col_offset": 17,
+   "filename": "superset/cli/test.py",
+   "issue_confidence": "MEDIUM",
+   "issue_cwe": {
+    "id": 259,
+    "link": "https://cwe.mitre.org/data/definitions/259.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Possible hardcoded password: 'general'",
+   "line_number": 80,
+   "line_range": [
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b106_hardcoded_password_funcarg.html",
+   "test_id": "B106",
+   "test_name": "hardcoded_password_funcarg"
+  },
+  {
+   "code": "88     logger.debug(\"Creating table with long name\")\n89     name = \"\".join(random.choices(string.ascii_letters + string.digits, k=60))  # noqa: S311\n90     add_data(columns=columns, num_rows=10, table_name=name)\n",
+   "col_offset": 19,
+   "end_col_offset": 77,
+   "filename": "superset/cli/test_loaders.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 330,
+    "link": "https://cwe.mitre.org/data/definitions/330.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Standard pseudo-random generators are not suitable for security/cryptographic purposes.",
+   "line_number": 89,
+   "line_range": [
+    89
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_calls.html#b311-random",
+   "test_id": "B311",
+   "test_name": "blacklist"
+  }
+ ]
+}

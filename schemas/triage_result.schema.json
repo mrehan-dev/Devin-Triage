@@ -1,0 +1,152 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "StaticAnalysisTriageResult",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "finding_fingerprint",
+    "analyzed_file",
+    "analyzed_line",
+    "verdict",
+    "confidence",
+    "reachable_from_user_input",
+    "severity_assessment",
+    "invariant",
+    "reasoning",
+    "what_would_change_my_mind",
+    "evidence",
+    "action_taken"
+  ],
+  "properties": {
+    "finding_fingerprint": {
+      "type": "string",
+      "description": "Echo back the fingerprint exactly as given in the prompt. Do not modify it."
+    },
+    "analyzed_file": {
+      "type": "string",
+      "description": "Path of the file you actually analysed, relative to the repo root."
+    },
+    "analyzed_line": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The line where you actually found the flagged pattern. This may differ from the line the scanner reported if the file changed since the scan; report what you found, not what you were told."
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["false_positive", "real_fix_needed", "accepted_risk", "needs_human_review"],
+      "description": "false_positive: the vulnerable condition cannot occur for any input on any reachable path, and you can name the invariant that makes it impossible. real_fix_needed: the condition can occur and should be fixed in code. accepted_risk: the condition can occur but is intentional and bounded (test-only, dev-only, or requires privileges equivalent to the capability being protected). needs_human_review: you could not establish any of the above, or the decision needs product or security context you do not have. Choose this whenever you are unsure."
+    },
+    "confidence": {
+      "type": "string",
+      "enum": ["low", "medium", "high"],
+      "description": "Behavioural, not a feeling. high: you read the definition (or confirmed the library) of every sanitiser in the data path AND identified at least one caller that reaches this code. medium: you traced the data flow but could not confirm reachability. low: you inferred from the shape of the code without tracing it."
+    },
+    "reachable_from_user_input": {
+      "type": "string",
+      "enum": ["yes", "no", "unknown"],
+      "description": "Can a value influenced by an external user or system reach the flagged expression? 'unknown' is a valid and expected answer; do not guess."
+    },
+    "severity_assessment": {
+      "type": "string",
+      "enum": ["critical", "high", "medium", "low", "informational"],
+      "description": "Your own severity judgement. It is fine and useful for this to disagree with the scanner's severity."
+    },
+    "invariant": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 300,
+      "description": "One sentence: the single fact that, if it stopped being true, would change your verdict. Must name a specific function, type, or guarantee. Good: 'href is produced by url_for, which always emits a root-relative percent-encoded path, so no attacker-supplied scheme can appear.' Bad: 'the input is escaped.'"
+    },
+    "reasoning": {
+      "type": "string",
+      "minLength": 50,
+      "maxLength": 900,
+      "description": "The argument for your verdict, under about 120 words. Address each attack shape the rule covers separately. Every factual claim here must be supported by an entry in evidence."
+    },
+    "what_would_change_my_mind": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 300,
+      "description": "A concrete, specific change to the code or its context that would flip this verdict. 'Nothing' is not an acceptable answer."
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 8,
+      "description": "At least one entry must be outside the flagged line itself: a sanitiser definition, an import, a caller, or an existing suppression of the same rule.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "start_line", "end_line", "excerpt", "why_it_matters"],
+        "properties": {
+          "file": { "type": "string" },
+          "start_line": { "type": "integer", "minimum": 1 },
+          "end_line": { "type": "integer", "minimum": 1 },
+          "excerpt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Verbatim code, copied not paraphrased. Line numbers go stale; the excerpt is what makes this evidence durable."
+          },
+          "why_it_matters": { "type": "string", "maxLength": 200 }
+        }
+      }
+    },
+    "existing_suppression_examples": {
+      "type": "array",
+      "maxItems": 3,
+      "items": { "type": "string", "maxLength": 200 },
+      "description": "Existing suppressions of this same rule elsewhere in the repo, verbatim, so your suppression matches the established convention. Empty array if none exist."
+    },
+    "action_taken": {
+      "type": "string",
+      "enum": ["none", "fix_pr_opened", "suppression_pr_opened", "comment_only"],
+      "description": "What you actually did. Do not report a PR you did not open; the orchestrator cross-checks this against the API."
+    },
+    "pr_branch": {
+      "type": ["string", "null"],
+      "description": "Branch you pushed, if you opened a PR. The PR URL is read from the API, not from you."
+    },
+    "suppression_comment": {
+      "type": ["string", "null"],
+      "maxLength": 200,
+      "description": "The exact inline suppression comment you added, e.g. '# nosec B704 - href from url_for is always a root-relative percent-encoded path'."
+    },
+    "unresolved_questions": {
+      "type": "array",
+      "maxItems": 5,
+      "items": { "type": "string", "maxLength": 300 },
+      "description": "Required and non-empty when verdict is needs_human_review. Each entry is a specific question a human must answer, not a general area of uncertainty."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "verdict": { "const": "needs_human_review" } },
+        "required": ["verdict"]
+      },
+      "then": {
+        "properties": { "action_taken": { "const": "comment_only" } },
+        "required": ["unresolved_questions"]
+      }
+    },
+    {
+      "if": {
+        "properties": { "action_taken": { "enum": ["fix_pr_opened", "suppression_pr_opened"] } },
+        "required": ["action_taken"]
+      },
+      "then": {
+        "properties": { "pr_branch": { "type": "string", "minLength": 1 } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "action_taken": { "const": "suppression_pr_opened" } },
+        "required": ["action_taken"]
+      },
+      "then": {
+        "properties": { "suppression_comment": { "type": "string", "minLength": 10 } }
+      }
+    }
+  ]
+}

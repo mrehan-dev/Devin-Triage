@@ -1,0 +1,16 @@
+services:
+  triage:
+    build: .
+    image: devin-triage-loop
+    ports:
+      - "8000:8000"
+    # No credentials needed: simulate is the default and never touches the network.
+    environment:
+      TRIAGE_MODE: ${TRIAGE_MODE:-simulate}
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/app/data
+      - ./reports:/app/reports
+    restart: unless-stopped

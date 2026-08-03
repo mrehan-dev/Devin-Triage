@@ -1,0 +1,15 @@
+{
+  "action": "labeled",
+  "label": {
+    "name": "devin-triage"
+  },
+  "issue": {
+    "number": 107,
+    "html_url": "https://github.com/mrehan-dev/superset/issues/107",
+    "title": "[B704] markupsafe_markup_xss in superset/models/dashboard.py",
+    "body": "<!-- triage-fingerprint: 47e4fe2ab04a4ba39f94a609ccb0bc6d442805bbdfdb29380cc011e221eb14e1 -->\nAutomated finding from `bandit`. Applying the **devin-triage** label dispatches a\nDevin session to triage it.\n\n| | |\n|---|---|\n| Rule | `B704` (markupsafe_markup_xss) |\n| Severity / confidence | MEDIUM / HIGH |\n| CWE | CWE-79 |\n| Location | `superset/models/dashboard.py` around line 296 |\n| Commit scanned | `fixture` |\n\n**What the scanner says**\n\n> B704 (markupsafe_markup_xss) flagged by bandit.\n\n**Flagged code**\n\n```python\n)\nreturn Markup(f'<a href=\"{href}\">{title}</a>')\n```\n\nLine numbers drift as unrelated code changes above a finding, so this issue is\nkeyed on a fingerprint of `rule_id + file_path + normalized_code`, not on the\nline number. The line above is where it was last seen.\n\nReference: https://bandit.readthedocs.io/en/latest/plugins/index.html#b704\nRepository: `mrehan-dev/superset`\n"
+  },
+  "repository": {
+    "full_name": "mrehan-dev/superset"
+  }
+}
