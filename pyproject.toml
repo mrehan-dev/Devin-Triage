@@ -1,3 +1,12 @@
+[project]
+name = "devin-triage-loop"
+version = "0.1.0"
+description = "Event-driven triage of static-analysis findings via the Devin API"
+# Upper bound is a scanner constraint, not a language one: bandit 1.8.6 loads its
+# plugins on 3.14 but only B101 reports anything, so a scan silently returns a
+# fraction of its findings. `triage scan` refuses to record such a run.
+requires-python = ">=3.10,<3.14"
+
 [tool.ruff]
 line-length = 100
 target-version = "py310"

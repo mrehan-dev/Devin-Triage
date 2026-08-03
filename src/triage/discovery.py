@@ -8,12 +8,14 @@ must not lose in-flight triages), and different idempotency requirements
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import logging
 import re
-import shutil
 import sqlite3
 import subprocess
+import sys
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -26,6 +28,21 @@ log = logging.getLogger(__name__)
 # bandit renders context as "<line_no><spaces><source>"; the prefix must be
 # stripped before hashing or line numbers leak back into the fingerprint.
 _LINE_PREFIX = re.compile(r"^\d+\s")
+
+# bandit's plugins are loaded through stevedore entry points; on interpreters it
+# does not support they can load without registering, so the scan succeeds while
+# reporting a fraction of its findings. Anything at or above this version is
+# refused rather than trusted.
+UNSUPPORTED_PYTHON = (3, 14)
+
+# A scan whose findings all come from one rule across a large tree is the shape
+# of that failure, not of a real codebase.
+_CONCENTRATION_RATIO = 0.9
+_CONCENTRATION_MIN_FILES = 200
+
+
+class ScanHealthError(RuntimeError):
+    """The scan completed but its results are not trustworthy."""
 
 
 @dataclass(frozen=True)
@@ -103,11 +120,19 @@ def parse_bandit_report(report: dict[str, Any], repo_root: Path) -> list[Finding
 
 
 def run_bandit(repo_root: Path, targets: list[str] | None = None) -> dict[str, Any]:
-    """Run bandit over the target repo and return its JSON report."""
-    if shutil.which("bandit") is None:
-        raise RuntimeError("bandit is not installed; pip install -r requirements.txt")
+    """Run bandit over the target repo and return its JSON report.
+
+    Invoked as ``sys.executable -m bandit`` rather than by resolving a ``bandit``
+    binary on PATH: the Makefile targets call ``.venv/bin/python`` without
+    activating the venv, so PATH lookups miss the bandit installed alongside the
+    running interpreter.
+    """
+    if importlib.util.find_spec("bandit") is None:
+        raise RuntimeError(
+            f"bandit is not importable from {sys.executable}; pip install -r requirements.txt"
+        )
     scan_targets = targets or ["."]
-    cmd = ["bandit", "-r", "-f", "json", "-q", *scan_targets]
+    cmd = [sys.executable, "-m", "bandit", "-r", "-f", "json", "-q", *scan_targets]
     log.info("running: %s (cwd=%s)", " ".join(cmd), repo_root)
     # nosec B603 - fixed argument list, no shell; scan_targets are operator-supplied
     # paths from the CLI, which cannot inject arguments through an argv list.
@@ -122,15 +147,52 @@ def run_bandit(repo_root: Path, targets: list[str] | None = None) -> dict[str, A
 
 
 def bandit_version() -> str:
-    # nosec B603,B607 - fixed argv, resolved from PATH inside the container image.
+    # nosec B603 - fixed argv, and the interpreter is this process's own.
     proc = subprocess.run(  # noqa: S603
-        ["bandit", "--version"],  # noqa: S607
+        [sys.executable, "-m", "bandit", "--version"],
         capture_output=True,
         text=True,
         check=False,
     )
     output = proc.stdout or proc.stderr
     return output.strip().splitlines()[0] if output.strip() else "unknown"
+
+
+def files_scanned(report: dict[str, Any]) -> int:
+    return sum(1 for key in report.get("metrics", {}) if key != "_totals")
+
+
+def scan_health_errors(
+    report: dict[str, Any], findings: list[Finding], *, ran_scanner: bool = True
+) -> list[str]:
+    """Reasons to distrust a scan that bandit itself reported as successful.
+
+    bandit 1.8.6 on Python 3.14 loads all 36 plugins but only B101 produces
+    findings: a three-line file with a hardcoded password, an md5 call and a
+    %-formatted SQL string yields nothing, where the same file on 3.12 yields
+    B105/B324/B608. Exit code and stderr are clean, so silent under-reporting is
+    the failure mode this guards against.
+
+    ``ran_scanner=False`` skips the interpreter check for reports loaded from a
+    file, which were produced by some other interpreter than this one.
+    """
+    problems: list[str] = []
+    if ran_scanner and sys.version_info[:2] >= UNSUPPORTED_PYTHON:
+        problems.append(
+            f"python {sys.version_info.major}.{sys.version_info.minor} is not a supported "
+            f"interpreter for bandit here: plugins load but stay silent, so the scan "
+            f"under-reports. Rebuild the venv on python 3.12 or 3.13, or use the container."
+        )
+    scanned = files_scanned(report)
+    if findings and scanned >= _CONCENTRATION_MIN_FILES:
+        rule, count = Counter(f.rule_id for f in findings).most_common(1)[0]
+        if count / len(findings) >= _CONCENTRATION_RATIO:
+            problems.append(
+                f"{count} of {len(findings)} findings across {scanned} files are {rule}; "
+                f"a single rule dominating a tree this size means the other plugins "
+                f"reported nothing, which is a broken scan rather than a clean one."
+            )
+    return problems
 
 
 def git_commit_sha(repo_root: Path) -> str:
@@ -159,10 +221,12 @@ def record_scan(
 
     Suppressed findings are excluded so the system respects prior human
     decisions -- including decisions recorded in a dialect bandit refuses to
-    read. On apache/superset at ``master`` that is most of the backlog: 122 of
-    269 findings under ``superset/`` sit on a line carrying ``# noqa: S<same
-    number>``, a ruff/flake8-bandit suppression of the identical check, and
-    bandit re-reports every one of them because it only honours ``# nosec``.
+    read. On ``mrehan-dev/superset`` at the scanned commit that is most of the
+    backlog: 119 of 219 findings under ``superset/`` sit on a line carrying
+    ``# noqa: S<same number>``, a ruff/flake8-bandit suppression of the identical
+    check, and bandit re-reports every one of them because it only honours
+    ``# nosec``. Those counts are specific to bandit 1.8.6 on that commit; the
+    scanner version materially changes them.
     """
     ts = db.now()
     suppressed = 0

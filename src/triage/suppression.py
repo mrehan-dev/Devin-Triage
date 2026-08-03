@@ -6,10 +6,11 @@ under ``S`` codes (B704 -> S704, B324 -> S324, ...) and are suppressed with
 already reviewed and suppressed *in the linter the repo actually runs* comes
 back on every bandit scan, forever.
 
-On apache/superset at the time of writing that is not a corner case: 122 of the
-269 findings under ``superset/`` carry a ``# noqa: S<same-number>`` on the exact
-flagged line. Treating those as prior human decisions is the difference between
-a 269-item backlog and a 147-item one.
+On ``mrehan-dev/superset`` that is not a corner case: 119 of the 219 findings
+under ``superset/`` carry a ``# noqa: S<same-number>`` on the exact flagged line.
+Treating those as prior human decisions is the difference between a 219-item
+backlog and a 100-item one (95 unique fingerprints). Counts are for bandit 1.8.6
+at the scanned commit; a different bandit version reports a different total.
 """
 
 from __future__ import annotations
