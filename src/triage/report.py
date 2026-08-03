@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime, timezone
+from typing import Any
 
 from . import metrics
 from .config import Config
@@ -13,6 +14,13 @@ def _fmt(value: object, suffix: str = "") -> str:
     if value is None:
         return "n/a"
     return f"{value}{suffix}"
+
+
+def _run_cost(run: dict[str, Any]) -> str:
+    """Per-run cost in whichever unit the account reports."""
+    if run["measured_usd"] is not None:
+        return f"${float(run['measured_usd']):.2f}"
+    return f"{float(run['acus_consumed']):.1f} ACU" if run["acus_consumed"] else "—"
 
 
 def render(conn: sqlite3.Connection, config: Config) -> str:
@@ -79,22 +87,44 @@ def render(conn: sqlite3.Connection, config: Config) -> str:
     for verdict, count in sorted(flow["verdicts"].items(), key=lambda kv: -kv[1]):
         lines.append(f"| `{verdict}` | {count} |")
 
+    lines += ["", "## What did it cost?", ""]
+    if cost["cost_basis"] == "unavailable":
+        lines += [
+            f"- Spend: **not recorded** "
+            f"({cost['runs_awaiting_measured_cost']} dispatched run(s) with no cost figure)",
+            f"- Human time avoided: **{cost['baseline_minutes_saved']} min**, "
+            f"worth **${cost['gross_usd_saved']}** gross — net of spend cannot be computed yet",
+        ]
+    else:
+        acu_suffix = f" ({cost['acus_total']} ACU)" if cost["cost_basis"] == "acu" else ""
+        per_finding_acu = (
+            f" ({_fmt(cost['acus_per_finding'])} ACU)" if cost["cost_basis"] == "acu" else ""
+        )
+        lines += [
+            f"- Spend: **${cost['usd_total']}**{acu_suffix}",
+            f"- Per finding: **${_fmt(cost['usd_per_finding'])}**{per_finding_acu}",
+            "- Per merged pull request: **{}**".format(
+                "n/a (nothing merged yet)"
+                if cost["usd_per_merged_pr"] is None
+                else f"${_fmt(cost['usd_per_merged_pr'])}"
+            ),
+            f"- Human time avoided: **{cost['baseline_minutes_saved']} min**, "
+            f"net of spend: **${cost['net_usd_saved']}**",
+        ]
+        if cost["cost_basis"] == "measured_usd":
+            lines.append(
+                f"- Measured on **{cost['runs_with_measured_cost']}** run(s); "
+                f"**{cost['runs_awaiting_measured_cost']}** still unpriced"
+            )
+
+    rate_note = (
+        f"${cost['assumptions']['usd_per_acu']}/ACU, " if cost["cost_basis"] == "acu" else ""
+    )
     lines += [
         "",
-        "## What did it cost?",
+        f"> {cost['cost_basis_note']}",
         "",
-        f"- Spend: **${cost['usd_total']}** ({cost['acus_total']} ACU)",
-        f"- Per finding: **${_fmt(cost['usd_per_finding'])}** "
-        f"({_fmt(cost['acus_per_finding'])} ACU)",
-        "- Per merged pull request: **{}**".format(
-            "n/a (nothing merged yet)"
-            if cost["usd_per_merged_pr"] is None
-            else f"${_fmt(cost['usd_per_merged_pr'])}"
-        ),
-        f"- Human time avoided: **{cost['baseline_minutes_saved']} min**, "
-        f"net of spend: **${cost['net_usd_saved']}**",
-        "",
-        f"> Assumptions — ${cost['assumptions']['usd_per_acu']}/ACU, "
+        f"> Assumptions — {rate_note}"
         f"{cost['assumptions']['baseline_triage_minutes_per_finding']} min manual triage per "
         f"finding, ${cost['assumptions']['loaded_eng_cost_per_hour']}/hr loaded cost. "
         f"{cost['assumptions']['note']}",
@@ -116,7 +146,7 @@ def render(conn: sqlite3.Connection, config: Config) -> str:
         "",
         "## Runs",
         "",
-        "| run | rule | location | verdict | conf | routed | ACU | artifacts |",
+        "| run | rule | location | verdict | conf | routed | cost | artifacts |",
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
 
@@ -127,7 +157,7 @@ def render(conn: sqlite3.Connection, config: Config) -> str:
             f"| {run['id']}.{run['attempt']} | `{run['rule_id']}` | "
             f"`{run['file_path']}:{run['reported_line']}` | {verdict} | "
             f"{run['confidence'] or '—'} | {run['routed_action'] or '—'} | "
-            f"{run['acus_consumed'] or 0:.1f} | {artifacts} |"
+            f"{_run_cost(run)} | {artifacts} |"
         )
 
     lines.append("")

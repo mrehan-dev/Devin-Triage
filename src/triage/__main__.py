@@ -306,6 +306,41 @@ def cmd_review(config: Config, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_cost(config: Config, args: argparse.Namespace) -> int:
+    """Record the observed dollar cost of a run.
+
+    Accounts billed in dollars rather than ACUs get ``acus_consumed = 0.0`` from
+    the session API, so the only truthful source of per-session cost is the
+    figure on the session's insights page. Type it in here instead of deriving
+    spend from a counter the plan never populates.
+    """
+    conn = _open(config)
+    selector: int | str
+    if args.run is not None:
+        where, selector = "id = ?", args.run
+    else:
+        where, selector = "session_id = ? ORDER BY attempt DESC", args.session
+    run = db.one(
+        conn,
+        f"SELECT id, session_id, session_url FROM triage_runs WHERE {where} LIMIT 1",  # noqa: S608
+        (selector,),
+    )
+    if run is None:
+        log.error("no run matching %s", selector)
+        conn.close()
+        return 2
+    try:
+        metrics.record_measured_cost(conn, int(run["id"]), args.usd, note=args.note)
+    except ValueError as exc:
+        log.error("%s", exc)
+        conn.close()
+        return 2
+    log.info("run %s: measured cost $%.2f (%s)", run["id"], args.usd, run["session_url"] or "—")
+    _write_report(conn, config)
+    conn.close()
+    return 0
+
+
 def cmd_sync_prs(config: Config, _args: argparse.Namespace) -> int:
     conn = _open(config)
     count = TriageService.build(config, conn).sync_pull_states()
@@ -405,6 +440,22 @@ def build_parser() -> argparse.ArgumentParser:
     review.add_argument("--minutes", type=float)
     review.add_argument("--notes")
     review.set_defaults(func=cmd_review)
+
+    cost = sub.add_parser(
+        "cost",
+        help="record a run's observed dollar cost (for plans metered in dollars, not ACUs)",
+    )
+    target = cost.add_mutually_exclusive_group(required=True)
+    target.add_argument("--run", type=int, help="triage_runs.id")
+    target.add_argument("--session", help="Devin session id; uses its latest attempt")
+    cost.add_argument(
+        "--usd",
+        type=float,
+        required=True,
+        help="total cost of the session, read off its Session Insights page",
+    )
+    cost.add_argument("--note", help="where the figure came from")
+    cost.set_defaults(func=cmd_cost)
 
     sync = sub.add_parser("sync-prs", help="refresh pull request states so merge rate is current")
     sync.set_defaults(func=cmd_sync_prs)

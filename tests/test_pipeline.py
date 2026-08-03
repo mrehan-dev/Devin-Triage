@@ -225,6 +225,47 @@ def test_metrics_reflect_a_run(config: Config, scanned) -> None:
     assert snap["trust"]["self_report_mismatches"] == 0
 
 
+def test_cost_degrades_gracefully_when_the_plan_does_not_meter_acus(
+    config: Config, scanned
+) -> None:
+    """A plan billed in dollars reports acus_consumed = 0.0, so spend must read
+    as "not recorded" rather than $0.00 until a measured figure is entered."""
+    _, run = _run_one(config, scanned, _fingerprint_for(scanned, "B704", "models/dashboard.py"))
+    with db.transaction(scanned):
+        db.update(scanned, "triage_runs", int(run["id"]), {"acus_consumed": 0.0})
+
+    cost = metrics.cost_metrics(scanned, config)
+    assert cost["cost_basis"] == "unavailable"
+    assert cost["usd_total"] is None
+    assert cost["usd_per_finding"] is None
+    assert cost["net_usd_saved"] is None
+    assert cost["gross_usd_saved"] > 0
+    assert cost["runs_awaiting_measured_cost"] == 1
+    text = report.render(scanned, config)
+    assert "Spend: **not recorded**" in text
+    assert "Spend: **$" not in text
+    assert "Per finding: **$" not in text
+
+    metrics.record_measured_cost(scanned, int(run["id"]), 18.66, note="session insights")
+    cost = metrics.cost_metrics(scanned, config)
+    assert cost["cost_basis"] == "measured_usd"
+    assert cost["usd_total"] == 18.66
+    assert cost["usd_per_finding"] == 18.66
+    assert cost["runs_with_measured_cost"] == 1
+    assert cost["runs_awaiting_measured_cost"] == 0
+    assert "Spend: **$18.66**" in report.render(scanned, config)
+
+
+def test_measured_dollars_win_over_the_acu_rate(config: Config, scanned) -> None:
+    _, run = _run_one(config, scanned, _fingerprint_for(scanned, "B704", "models/dashboard.py"))
+    metrics.record_measured_cost(scanned, int(run["id"]), 4.0)
+    cost = metrics.cost_metrics(scanned, config)
+    assert cost["cost_basis"] == "measured_usd"
+    assert cost["usd_total"] == 4.0
+    # The ACU counter is still reported, just not used for spend.
+    assert cost["acus_total"] > 0
+
+
 def test_human_reversal_is_measurable(config: Config, scanned) -> None:
     _, run = _run_one(config, scanned, _fingerprint_for(scanned, "B704", "models/dashboard.py"))
     with db.transaction(scanned):

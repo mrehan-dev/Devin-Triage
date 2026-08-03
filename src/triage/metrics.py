@@ -144,9 +144,46 @@ def trust_metrics(conn: sqlite3.Connection) -> dict[str, Any]:
     }
 
 
+COST_BASIS_NOTES = {
+    "acu": (
+        "Spend is ACUs reported by the session API times USD_PER_ACU. Check the rate "
+        "against your billing page: it is account-specific."
+    ),
+    "measured_usd": (
+        "This account meters usage in dollars, not ACUs, so the session API reports "
+        "acus_consumed = 0.0. Spend below is the per-session figure read off Session "
+        "Insights and recorded with `triage cost --run N --usd X` — measured, not derived."
+    ),
+    "unavailable": (
+        "No spend recorded. The session API reports acus_consumed = 0.0 for every run, "
+        "which is what accounts metered in dollars rather than ACUs return, so there is "
+        "nothing to multiply by USD_PER_ACU. Record the observed per-session cost with "
+        "`triage cost --run N --usd X` to populate this section. Showing $0.00 here "
+        "would be a reporting artefact, not a free run."
+    ),
+}
+
+
 def cost_metrics(conn: sqlite3.Connection, config: Config) -> dict[str, Any]:
+    """Cost, on whichever basis the account actually meters.
+
+    ACU-metered accounts get spend derived from ``acus_consumed``. Accounts billed
+    in dollars report ``acus_consumed = 0.0`` regardless of the work done, so spend
+    comes from the observed ``measured_usd`` figures instead. When neither exists,
+    every derived figure is ``None`` — deliberately, because a $0.00 spend card
+    reads as "cost is not wired up" (or worse, as a free run).
+    """
     acus = float(
         db.scalar(conn, "SELECT COALESCE(SUM(acus_consumed), 0) FROM triage_runs", (), 0.0)
+    )
+    measured_usd = float(
+        db.scalar(conn, "SELECT COALESCE(SUM(measured_usd), 0) FROM triage_runs", (), 0.0)
+    )
+    runs_measured = int(
+        db.scalar(conn, "SELECT COUNT(*) FROM triage_runs WHERE measured_usd IS NOT NULL")
+    )
+    runs_dispatched = int(
+        db.scalar(conn, "SELECT COUNT(*) FROM triage_runs WHERE dispatched_at IS NOT NULL")
     )
     completed = int(db.scalar(conn, f"SELECT COUNT(*) FROM ({LATEST_COMPLETED})"))  # noqa: S608
     merged = int(
@@ -155,7 +192,17 @@ def cost_metrics(conn: sqlite3.Connection, config: Config) -> dict[str, Any]:
             "SELECT COUNT(*) FROM artifacts WHERE kind = 'pull_request' AND pr_state = 'merged'",
         )
     )
-    spend = acus * config.usd_per_acu
+
+    # Measured dollars win over a rate applied to a counter the plan never fills in.
+    if measured_usd > 0:
+        basis = "measured_usd"
+        spend: float | None = measured_usd
+    elif acus > 0:
+        basis = "acu"
+        spend = acus * config.usd_per_acu
+    else:
+        basis = "unavailable"
+        spend = None
 
     review_minutes = float(
         db.scalar(conn, "SELECT COALESCE(SUM(review_minutes), 0) FROM human_reviews", (), 0.0)
@@ -165,13 +212,24 @@ def cost_metrics(conn: sqlite3.Connection, config: Config) -> dict[str, Any]:
     saved_usd = saved_minutes / 60.0 * config.loaded_eng_cost_per_hour
 
     return {
+        "cost_basis": basis,
+        "cost_basis_note": COST_BASIS_NOTES[basis],
         "acus_total": round(acus, 2),
-        "usd_total": round(spend, 2),
-        "acus_per_finding": round(acus / completed, 2) if completed else None,
-        "usd_per_finding": round(spend / completed, 2) if completed else None,
-        "usd_per_merged_pr": round(spend / merged, 2) if merged else None,
+        "usd_total": None if spend is None else round(spend, 2),
+        "measured_usd_total": round(measured_usd, 2),
+        "runs_with_measured_cost": runs_measured,
+        "runs_awaiting_measured_cost": (
+            max(runs_dispatched - runs_measured, 0) if basis != "acu" else 0
+        ),
+        "acus_per_finding": round(acus / completed, 2) if completed and acus else None,
+        "usd_per_finding": (
+            round(spend / completed, 2) if spend is not None and completed else None
+        ),
+        "usd_per_merged_pr": round(spend / merged, 2) if spend is not None and merged else None,
         "baseline_minutes_saved": round(saved_minutes, 1),
-        "net_usd_saved": round(saved_usd - spend, 2),
+        # Gross value of the time avoided; net of spend only when spend is known.
+        "gross_usd_saved": round(saved_usd, 2),
+        "net_usd_saved": None if spend is None else round(saved_usd - spend, 2),
         "assumptions": {
             "usd_per_acu": config.usd_per_acu,
             "baseline_triage_minutes_per_finding": config.baseline_triage_minutes,
@@ -182,6 +240,16 @@ def cost_metrics(conn: sqlite3.Connection, config: Config) -> dict[str, Any]:
             ),
         },
     }
+
+
+def record_measured_cost(
+    conn: sqlite3.Connection, run_id: int, usd: float, *, note: str | None = None
+) -> None:
+    """Record an observed dollar cost for one run, read off Session Insights."""
+    if usd < 0:
+        raise ValueError("measured cost cannot be negative")
+    with db.transaction(conn):
+        db.update(conn, "triage_runs", run_id, {"measured_usd": usd, "cost_note": note})
 
 
 def _percentile(values: list[float], pct: float) -> float | None:
@@ -263,7 +331,8 @@ def recent_runs(conn: sqlite3.Connection, limit: int = 50) -> list[dict[str, Any
     rows = db.all_rows(
         conn,
         "SELECT r.id, r.fingerprint, r.attempt, r.mode, r.status, r.verdict, r.confidence, "
-        "r.routed_action, r.routing_rule, r.acus_consumed, r.session_url, r.invariant, "
+        "r.routed_action, r.routing_rule, r.acus_consumed, r.measured_usd, r.session_url, "
+        "r.invariant, "
         "r.analyzed_line, r.failure_reason, f.rule_id, f.file_path, f.reported_line, "
         "f.issue_url, f.scanner_severity "
         "FROM triage_runs r JOIN findings f ON f.fingerprint = r.fingerprint "

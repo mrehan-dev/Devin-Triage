@@ -100,6 +100,13 @@ CREATE TABLE IF NOT EXISTS triage_runs (
     session_status            TEXT,
     acus_consumed             REAL,
 
+    -- Not every plan meters in ACUs. Accounts billed in dollars get
+    -- acus_consumed = 0.0 from the session API however much work the session
+    -- did, so cost has to come from an observed figure instead: measured_usd is
+    -- read off Session Insights and recorded with `triage cost --run N --usd X`.
+    measured_usd              REAL,
+    cost_note                 TEXT,
+
     status                    TEXT NOT NULL CHECK (status IN
                                 ('queued', 'dispatched', 'running', 'completed',
                                  'failed', 'timed_out', 'policy_blocked')),

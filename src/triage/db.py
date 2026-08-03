@@ -24,9 +24,21 @@ def connect(db_path: Path) -> sqlite3.Connection:
     return conn
 
 
+# Columns added after the first release. `CREATE TABLE IF NOT EXISTS` will not
+# add them to a database that already exists, so do it explicitly.
+_ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
+    ("triage_runs", "measured_usd", "REAL"),
+    ("triage_runs", "cost_note", "TEXT"),
+)
+
+
 def init_db(db_path: Path) -> sqlite3.Connection:
     conn = connect(db_path)
     conn.executescript(SCHEMA_PATH.read_text())
+    for table, column, decl in _ADDED_COLUMNS:
+        existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}  # noqa: S608
+        if column not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")  # noqa: S608
     conn.commit()
     return conn
 

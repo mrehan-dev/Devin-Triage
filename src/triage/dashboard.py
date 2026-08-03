@@ -58,6 +58,13 @@ def _card(key: str, value: Any, note: str = "") -> str:
     )
 
 
+def _run_cost(run: dict[str, Any]) -> str:
+    """Per-run cost in whichever unit the account reports."""
+    if run["measured_usd"] is not None:
+        return f"${float(run['measured_usd']):.2f}"
+    return f"{float(run['acus_consumed']):.1f} ACU" if run["acus_consumed"] else "—"
+
+
 def _pill(verdict: str | None) -> str:
     key = verdict or "none"
     return f'<span class="pill v-{escape(key)}">{escape(key.replace("_", " "))}</span>'
@@ -130,11 +137,23 @@ def render_dashboard(snap: dict[str, Any], runs: list[dict[str, Any]], config: C
             f'<div class="n">{escape(run["confidence"] or "")}</div></td>'
             f"<td>{escape(run['routed_action'] or run['status'])}"
             f'<div class="n">{escape(run["routing_rule"] or "")}</div></td>'
-            f"<td>{run['acus_consumed'] or 0:.1f}</td>"
+            f"<td>{_run_cost(run)}</td>"
             f"<td>{artifacts} · {issue} · {session}</td>"
             "</tr>"
         )
     runs_html = "".join(run_rows) or '<tr><td colspan="7">No runs yet.</td></tr>'
+
+    if cost["cost_basis"] == "acu":
+        spend_note = f"{cost['acus_total']} ACU"
+        rate_assumption = f"${cost['assumptions']['usd_per_acu']}/ACU,"
+    else:
+        # An account metered in dollars never fills in acus_consumed, so the ACU
+        # rate is not part of the arithmetic and quoting it would be misleading.
+        spend_note = (
+            f"measured on {cost['runs_with_measured_cost']} run(s), "
+            f"{cost['runs_awaiting_measured_cost']} unpriced"
+        )
+        rate_assumption = ""
 
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -208,12 +227,18 @@ def render_dashboard(snap: dict[str, Any], runs: list[dict[str, Any]], config: C
 
 <h2>What did it cost?</h2>
 <div class="cards">
-{_card("Spend", f"${cost['usd_total']}", f"{cost['acus_total']} ACU")}
+{
+        _card(
+            "Spend",
+            None if cost["usd_total"] is None else f"${cost['usd_total']}",
+            spend_note,
+        )
+    }
 {
         _card(
             "Per finding",
             f"${cost['usd_per_finding']}" if cost["usd_per_finding"] is not None else None,
-            f"{cost['acus_per_finding']} ACU",
+            f"{cost['acus_per_finding']} ACU" if cost["acus_per_finding"] is not None else "",
         )
     }
 {
@@ -225,12 +250,14 @@ def render_dashboard(snap: dict[str, Any], runs: list[dict[str, Any]], config: C
 {
         _card(
             "Net saved",
-            f"${cost['net_usd_saved']}",
-            f"{cost['baseline_minutes_saved']} min of manual triage avoided",
+            None if cost["net_usd_saved"] is None else f"${cost['net_usd_saved']}",
+            f"{cost['baseline_minutes_saved']} min of manual triage avoided, "
+            f"worth ${cost['gross_usd_saved']} gross",
         )
     }
 </div>
-<p class="caveat">Assumes ${cost["assumptions"]["usd_per_acu"]}/ACU,
+<p class="caveat">{escape(cost["cost_basis_note"])}</p>
+<p class="caveat">Assumes {rate_assumption}
 {cost["assumptions"]["baseline_triage_minutes_per_finding"]} min manual triage per finding,
 ${cost["assumptions"]["loaded_eng_cost_per_hour"]}/hr loaded cost. The baseline is an assumption,
 not a measurement.</p>
@@ -266,6 +293,6 @@ not a measurement.</p>
 
 <h2>Runs</h2>
 <table><thead><tr><th>run</th><th>rule</th><th>location / invariant</th><th>verdict</th>
-<th>routed</th><th>ACU</th><th>artifacts</th></tr></thead>
+<th>routed</th><th>cost</th><th>artifacts</th></tr></thead>
 <tbody>{runs_html}</tbody></table>
 </body></html>"""

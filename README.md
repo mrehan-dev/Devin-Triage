@@ -192,7 +192,7 @@ change behaviour rather than just credentials:
 | `TRIAGE_MODE` | `simulate` | `simulate` \| `dry_run` \| `live` |
 | `DEVIN_MAX_ACU_LIMIT` | `10` | per-session hard cap |
 | `TRIAGE_LABEL` | `devin-triage` | the label that triggers a session |
-| `USD_PER_ACU` | `2.25` | **read this off your billing page**; it is account-specific |
+| `USD_PER_ACU` | `2.25` | **read this off your billing page**; it is account-specific, and ignored entirely on plans that meter in dollars (see below) |
 | `BASELINE_TRIAGE_MINUTES` | `15` | assumed manual triage time — an assumption, not a measurement |
 | `LOADED_ENG_COST_PER_HOUR` | `150` | used for the savings figure |
 
@@ -213,9 +213,26 @@ this does not have.
 rate. The distribution is the headline: on a random sample, what fraction of a scanner
 backlog is noise?
 
-**What did it cost?** ACUs and dollars, per finding and per merged PR, against
+**What did it cost?** Spend per finding and per merged pull request, against
 `BASELINE_TRIAGE_MINUTES × LOADED_ENG_COST_PER_HOUR`. The baseline is shown next to the
 number every time, because the savings scale linearly with it.
+
+Spend comes from whichever unit the account actually meters, and the report says which:
+
+- **ACU-metered accounts** — `acus_consumed` from the session API × `USD_PER_ACU`.
+- **Dollar-metered accounts** — the session API returns `acus_consumed = 0.0` no matter how
+  much work the session did, so there is nothing to multiply. Read the figure off the
+  session's insights page and record it:
+
+  ```bash
+  python -m triage cost --run 7 --usd 18.66 --note "session insights"
+  python -m triage cost --session devin-abc123 --usd 6.10   # latest attempt of that session
+  ```
+
+- **Neither** — the spend cards read *not recorded*, and cost-per-finding, cost-per-merged-PR
+  and net-of-spend savings are all `n/a` rather than `0`. A `$0.00` spend card is a reporting
+  artefact that reads as either "cost is not wired up" or "the run was free"; both are worse
+  than an honest gap. Time avoided is still reported, as a gross figure.
 
 **Is the machine healthy?** Events received vs dispatched, rejected signatures, session
 failures, structured-output validation failures, detection-to-verdict latency, and the
