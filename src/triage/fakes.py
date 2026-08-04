@@ -88,6 +88,10 @@ class FakeDevinClient:
             # Simulated sessions are two-phase like real ones: they analyse,
             # and only act once the orchestrator authorises the proposal.
             "acted": False,
+            # Polls that still report the pre-message state, as a real session
+            # does for a moment after new input lands.
+            "stale_polls": 0,
+            "updated_at": 1_700_000_000,
         }
         log.info(
             "SIMULATE: session %s for %s (%s)",
@@ -109,12 +113,14 @@ class FakeDevinClient:
         url = f"https://app.devin.ai/sessions/{session_id}"
 
         if session["polls"] < POLLS_BEFORE_FINISHED:
+            session["updated_at"] += 1
             return SessionState(
                 session_id=session_id,
                 url=url,
                 status="running",
                 status_detail="working",
                 acus_consumed=0.8 * session["polls"],
+                updated_at=session["updated_at"],
             )
 
         spec = session["spec"]
@@ -126,8 +132,20 @@ class FakeDevinClient:
             acus = float(spec.get("acus", 3.0))
         result["finding_fingerprint"] = session["fingerprint"]
 
+        # An authorised session reports its old answer once more before the new
+        # turn shows up. `updated_at` is what distinguishes them, and the
+        # orchestrator is expected to wait for it to move.
+        if session["stale_polls"]:
+            session["stale_polls"] -= 1
+            acted = False
+        else:
+            acted = session["acted"]
+            if acted and not session["act_seen"]:
+                session["act_seen"] = True
+                session["updated_at"] += 1
+
         pull_requests = []
-        if session["acted"]:
+        if acted:
             result["action_taken"] = _ACTED[str(result.get("proposed_action"))]
             result["pr_branch"] = (spec or {}).get(
                 "act_branch", f"devin/triage-{(session['fingerprint'] or 'unknown')[:8]}"
@@ -144,6 +162,7 @@ class FakeDevinClient:
             acus_consumed=acus,
             structured_output=result,
             pull_request_urls=pull_requests,
+            updated_at=session["updated_at"],
         )
 
     def send_message(self, session_id: str, message: str) -> None:
@@ -153,7 +172,8 @@ class FakeDevinClient:
             return
         if AUTHORIZATION_MARKER in message:
             session["acted"] = True
-            session["polls"] = 0
+            session["act_seen"] = False
+            session["stale_polls"] = 1
 
 
 def _fingerprint_from_prompt(prompt: str) -> str | None:

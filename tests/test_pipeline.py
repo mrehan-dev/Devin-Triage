@@ -108,8 +108,13 @@ def test_the_pr_only_exists_because_routing_authorised_it(config: Config, scanne
     assert run["unauthorized_artifact"] == 0
     assert run["claimed_pr_branch"]
 
-    message = svc.devin._sessions[run["session_id"]]  # type: ignore[attr-defined]
-    assert message["acted"] is True
+    session = svc.devin._sessions[run["session_id"]]  # type: ignore[attr-defined]
+    assert session["acted"] is True
+    # The fake replays the pre-message state once, as a real session does. If the
+    # act poll accepted that, this run would have recorded the analysis turn's
+    # `action_taken: none` as the act turn's answer and failed validation.
+    assert session["stale_polls"] == 0
+    assert run["structured_valid"] == 1
 
 
 def test_a_declined_proposal_is_recorded_not_carried_out(config: Config, scanned) -> None:
@@ -239,6 +244,9 @@ def test_session_payload_carries_the_contract(config: Config) -> None:
     assert payload["max_acu_limit"] == config.devin_max_acu_limit
     assert payload["playbook_id"] == config.devin_playbook_id
     assert config.target_repo in payload["repos"][0]
+    # Two-phase triage and the CI-failure resume both come back to this session
+    # after it has stopped. A disposable session cannot be returned to.
+    assert payload["resumable"] is True
 
 
 def test_ci_failure_resumes_the_same_session(config: Config, scanned) -> None:

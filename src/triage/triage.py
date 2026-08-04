@@ -378,8 +378,16 @@ class TriageService:
         *,
         sleep: Any = time.sleep,
         phase: str = validation.PHASE_ANALYSIS,
+        not_before: int | None = None,
     ) -> Any:
-        """Poll to a terminal state. Returns the state, or None on timeout."""
+        """Poll to a terminal state. Returns the state, or None on timeout.
+
+        ``not_before`` is the session's ``updated_at`` from just before a message
+        was sent. A finished session keeps reporting `finished` with its previous
+        structured output for a moment after new input lands, so without this the
+        act phase would read the analysis turn's answer back as though it were the
+        act turn's, and fail validation.
+        """
         run = self._run(run_id)
         session_id = str(run["session_id"])
         deadline = db.now() + self.config.session_timeout_seconds
@@ -398,7 +406,7 @@ class TriageService:
                         "acus_consumed": state.acus_consumed,
                     },
                 )
-            if state.is_terminal:
+            if state.is_terminal and (not_before is None or (state.updated_at or 0) > not_before):
                 return state
             if db.now() >= deadline:
                 with db.transaction(self.conn):
@@ -614,6 +622,9 @@ class TriageService:
         run = self._run(run_id)
         session_id = str(run["session_id"])
         message = prompts.authorization_message(analysis, routing_rule=decision.rule)
+        # Where the session was before it was told to act, so the act poll can
+        # tell the new answer from the old one.
+        before = self.devin.get_session(session_id).updated_at
 
         try:
             self.devin.send_message(session_id, message)
@@ -636,7 +647,9 @@ class TriageService:
             )
         log.info("run %s: authorised %s in session %s", run_id, decision.rule, session_id)
 
-        state = self.await_session(run_id, sleep=sleep, phase=validation.PHASE_ACT)
+        state = self.await_session(
+            run_id, sleep=sleep, phase=validation.PHASE_ACT, not_before=before
+        )
         if state is None:
             return None
 

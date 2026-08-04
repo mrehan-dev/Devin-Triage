@@ -121,6 +121,13 @@ before anything exists to undo.
 The cost is one extra message on the runs that act. What it buys is that
 `min_confidence_for_pr` is a real knob — the thing a VP is actually being asked to trust.
 
+Two consequences in the client, both load-bearing: sessions are created with
+`resumable: true`, because a session whose VM state is discarded when it stops cannot be
+returned to for phase two or for a CI failure hours later; and the act phase waits for
+the session's `updated_at` to move past where it was when the authorisation was sent,
+since a finished session keeps serving its previous structured output for a moment after
+new input lands.
+
 **And the gate is audited in both directions.** A PR the model claims but the API does
 not show is a `self_report_mismatch`. A PR that *exists* on a run routing did not
 authorise is an `unauthorized_pr` — the reverse check, and the one that catches the gate

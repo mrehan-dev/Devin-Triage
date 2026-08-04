@@ -85,8 +85,12 @@ def build_session_payload(
         "max_acu_limit": config.devin_max_acu_limit,
         "devin_mode": config.devin_mode,
         "tags": tags,
-        # Triage sessions are one-shot; not preserving the VM keeps cost down.
-        "resumable": False,
+        # Load-bearing. Triage is two turns in one session: the second only
+        # happens if routing authorises the proposal, and the CI-failure resume
+        # can arrive hours later. `resumable: false` discards the VM state when
+        # the session stops, so both would be reaching for a machine that no
+        # longer exists.
+        "resumable": True,
     }
     if config.devin_playbook_id:
         payload["playbook_id"] = config.devin_playbook_id
