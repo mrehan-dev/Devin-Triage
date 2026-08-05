@@ -5,12 +5,33 @@ services:
     ports:
       - "8000:8000"
     # No credentials needed: simulate is the default and never touches the network.
+    #
+    # Listed individually rather than via `env_file`, which needs the long-form
+    # `path:/required:` syntax to be optional and so Compose >= 2.24. Compose
+    # interpolates `.env` from the project directory into `${...}` on any version,
+    # and every variable here is optional: empty means "use the default in
+    # config.py", so this works with no `.env` at all.
     environment:
       TRIAGE_MODE: ${TRIAGE_MODE:-simulate}
-    env_file:
-      - path: .env
-        required: false
+      TRIAGE_DB_PATH: ${TRIAGE_DB_PATH:-}
+      TRIAGE_LABEL: ${TRIAGE_LABEL:-}
+      DEVIN_API_KEY: ${DEVIN_API_KEY:-}
+      DEVIN_ORG_ID: ${DEVIN_ORG_ID:-}
+      DEVIN_API_BASE: ${DEVIN_API_BASE:-}
+      DEVIN_PLAYBOOK_ID: ${DEVIN_PLAYBOOK_ID:-}
+      DEVIN_MAX_ACU_LIMIT: ${DEVIN_MAX_ACU_LIMIT:-}
+      DEVIN_MODE: ${DEVIN_MODE:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      TARGET_REPO: ${TARGET_REPO:-}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+      SESSION_TIMEOUT_SECONDS: ${SESSION_TIMEOUT_SECONDS:-}
+      SESSION_POLL_INTERVAL_SECONDS: ${SESSION_POLL_INTERVAL_SECONDS:-}
+      USD_PER_ACU: ${USD_PER_ACU:-}
+      BASELINE_TRIAGE_MINUTES: ${BASELINE_TRIAGE_MINUTES:-}
+      LOADED_ENG_COST_PER_HOUR: ${LOADED_ENG_COST_PER_HOUR:-}
     volumes:
+      # Shared with the host, so a simulate run here writes into the same
+      # database as a live run. See "Known limitations" in the README.
       - ./data:/app/data
       - ./reports:/app/reports
     restart: unless-stopped

@@ -53,7 +53,9 @@ def route(verdict: str, confidence: str, *, min_confidence_for_pr: str = "high")
             ESCALATE_HUMAN,
             "low_confidence_override",
             expect_pr=False,
-            labels=[*labels, VERDICT_LABELS["needs_human_review"]],
+            # dict.fromkeys: a low-confidence needs_human_review would otherwise
+            # ask for the same label twice.
+            labels=list(dict.fromkeys([*labels, VERDICT_LABELS["needs_human_review"]])),
         )
 
     if verdict == "needs_human_review":

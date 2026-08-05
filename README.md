@@ -184,6 +184,9 @@ docker compose up --build          # dashboard on http://localhost:8000
 docker compose run --rm triage python -m triage simulate --size 12
 ```
 
+The container mounts `./data`, so this writes into the same database as a local run —
+back it up first if it holds a live run you care about (see Limitations).
+
 Replay a single saved webhook delivery through the same code path a live one takes:
 
 ```bash
@@ -333,5 +336,13 @@ fixtures/                                     captured scan, canned verdicts, sa
 - **The simulate fixtures are illustrative.** They are written in the real schema and
   pass the real validators, but they are not Devin output.
 - **One scanner.** Bandit only; the finding model is generic but nothing else is wired up.
+- **Detection-to-verdict is queue time, not processing time.** It measures wall clock from
+  the scan that found the finding, so a batch left overnight reports a p50 in the hundreds
+  of minutes while the sessions themselves took 5–8 minutes each. Read it as "how long a
+  finding sat", and read session cost for how long the work took.
+- **`docker compose` shares `./data` with the host.** The container mounts the same SQLite
+  file the local runs use, so `docker compose up` (simulate by default) appends simulated
+  rows to a database that may hold live ones, and the dashboard then mixes them. Copy
+  `data/` first, or point the mount somewhere else, before demoing on top of a live run.
 - **Single process, SQLite, background tasks.** Fine for one repo and a demo; a real
   deployment wants a queue and Postgres.
