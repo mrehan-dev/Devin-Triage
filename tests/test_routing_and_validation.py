@@ -94,6 +94,11 @@ def test_human_review_requires_open_questions(a_valid_result: dict) -> None:
     assert validation.validate(result)
 
 
+def test_labels_are_not_requested_twice() -> None:
+    decision = routing.route("needs_human_review", "low")
+    assert decision.labels == [routing.VERDICT_LABELS["needs_human_review"]]
+
+
 def test_an_analysis_turn_that_acted_is_rejected(a_valid_result: dict) -> None:
     """The phase contract, enforced. Analysis proposes; only an authorised
     follow-up turn is allowed to have opened anything."""
